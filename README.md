@@ -1,9 +1,11 @@
 <div align="center">
+<img src="./cognia-ui/public/logo.png" style="width: 100px; height: 100px" />
 
 # Cognia
 
 **面向高校、年轻团队与新兴企业的自托管 RAG 知识库**
 
+[![Edition](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F.svg)](https://spring.io/projects/spring-boot)
 [![Vue](https://img.shields.io/badge/Vue-3.5-42B883.svg)](https://vuejs.org/)
@@ -22,7 +24,7 @@ Cognia 把频道化文档、检索增强生成、模型接入、团队协作和�
 - **从上传到可检索是一条完整链路**：解析、OCR、结构化切片、向量化、失败重试、死信处理与重新向量化都有记录。
 - **模型不被绑定**：OpenAI 兼容端点、DeepSeek、通义、Ollama 本地模型都可以接入；切换 Embedding 模型时保留旧向量并提示频道重建。
 - **回答可追溯**：引用标记、原文预览、全链路 Trace、回放与用户点赞/点踩，形成“反馈 → 聚合 → 人工复核”的质量闭环。
-- **默认自托管**：PostgreSQL + pgvector、Redis、MinIO，一个 Compose 文件即可跑起来；不依赖外部 SaaS。
+- **默认自托管**：PostgreSQL + pgvector、Redis、S3/MinIO，一个 Compose 文件即可跑起来；不依赖外部 SaaS。
 
 ## 功能概览
 
