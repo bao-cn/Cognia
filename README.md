@@ -1,160 +1,110 @@
 <div align="center">
-<img src="./cognia-ui/public/logo.png" style="width: 100px; height: 100px" />
+  <img src="./cognia-docs/accets/banner.png" alt="Cognia — self-hosted RAG knowledge base" />
 
-# Cognia
+  <h1>Cognia</h1>
 
-**面向高校、年轻团队与新兴企业的自托管 RAG 知识库**
+  <p><strong>A self-hosted RAG knowledge base for teams that need their data to stay home.</strong></p>
 
-[![Edition](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
-[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F.svg)](https://spring.io/projects/spring-boot)
-[![Vue](https://img.shields.io/badge/Vue-3.5-42B883.svg)](https://vuejs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791.svg)](https://github.com/pgvector/pgvector)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  <p>
+    <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Preview" src="https://img.shields.io/badge/status-preview-6ea8fe"></a>
+    <a href="https://openjdk.org/projects/jdk/21/"><img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange"></a>
+    <a href="https://spring.io/projects/spring-boot"><img alt="Spring Boot 4.1" src="https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F"></a>
+    <a href="https://vuejs.org/"><img alt="Vue 3.5" src="https://img.shields.io/badge/Vue-3.5-42B883"></a>
+    <a href="https://nextjs.org/"><img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000"></a>
+    <a href="https://github.com/pgvector/pgvector"><img alt="pgvector" src="https://img.shields.io/badge/PostgreSQL-pgvector-336791"></a>
+    <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  </p>
 
+  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-Cognia 把频道化文档、检索增强生成、模型接入、团队协作和运维后台整合为一个可自托管的系统。文档、向量、模型密钥、对象存储、SMTP、检索参数与提示词都在控制台维护，核心密钥加密后存入数据库。
+> **Preview status.** Cognia is under active development. APIs, data structures and migration details may still change between releases.
 
-它适合需要**数据不出域、模型可替换、知识库按组织/团队隔离**的场景：高校课题组、学生团队、初创公司与小型研发组织。
+## Description
 
-## 为什么是 Cognia
+Cognia combines channel-based document management, retrieval-augmented generation, model providers, team collaboration and an operations console in one self-hosted system. Documents, vectors, model credentials, object storage, SMTP, retrieval settings and prompts are managed from the admin console; secrets are encrypted before being written to the database.
 
-- **频道即知识边界**：个人频道与团队频道共用一级命名空间，公开/私密、成员角色、订阅与通知彼此独立。
-- **从上传到可检索是一条完整链路**：解析、OCR、结构化切片、向量化、失败重试、死信处理与重新向量化都有记录。
-- **模型不被绑定**：OpenAI 兼容端点、DeepSeek、通义、Ollama 本地模型都可以接入；切换 Embedding 模型时保留旧向量并提示频道重建。
-- **回答可追溯**：引用标记、原文预览、全链路 Trace、回放与用户点赞/点踩，形成“反馈 → 聚合 → 人工复核”的质量闭环。
-- **默认自托管**：PostgreSQL + pgvector、Redis、S3/MinIO，一个 Compose 文件即可跑起来；不依赖外部 SaaS。
+It is built for universities, student teams, startups and small engineering organizations that need **data residency, replaceable models and knowledge isolated by team or project** — without stitching together five different SaaS products.
 
-## 功能概览
+## Quick start
 
-### 知识库与文档
+### Docker Compose
 
-- 个人/团队频道，公开或私密；支持多级文件夹、频道归档、置顶、订阅与通知。
-- README 作为频道说明渲染，AGENT 作为对话上下文注入；二者不参与向量化，`assets/` 图片按相对路径自动解析。
-- 支持 PDF、DOCX、XLSX、PPTX、Markdown、TXT、HTML、CSV、JSON；图片型 PDF 自动 OCR。
-- 文件管理器支持网格/列表、双击预览、面包屑、前进后退与 URL 文件夹路径。
-- 删除默认进入回收站，按频道/时间筛选、恢复或永久删除；注销用户与解散团队的文件由清理任务级联处理。
-
-### 检索与对话
-
-- PostgreSQL + pgvector，HNSW 向量索引；检索按频道权限过滤，支持 `top_k` / `top_n` 与 Rerank。
-- 关键词召回作为向量检索的补充；Rerank 失败不伪装成功，降级结果与错误会写入 Trace。
-- SSE 流式输出、思考过程、Function Calling、`web_search` / `web_fetch`、引用标记与原文预览。
-- `@` 提及频道、临时对话、对话归档、分叉、重新生成、编辑重发与消息级点赞/点踩。
-- 支持上下文窗口、压缩阈值、语义缓存与检索缓存；页脚展示缓存命中率与上下文占用。
-
-### 模型与处理链路
-
-- OpenAI Chat / OpenAI Response / Anthropic Messages 协议；Ollama 本地 LLM、Embedding、Rerank。
-- 模型可见性、上下文窗口、最大输出、视觉能力、思考档位均可在后台配置。
-- 持久化文档处理队列：解析与向量化分阶段、Worker 租约、退避重试、死信重排、并发与队列上限可配。
-- Embedding 失败不写入伪向量；失败原因进入健康度与告警，频道在处理完成前不会被检索命中。
-- 图片可选用多模态模型生成结构化描述后再 Embedding；未配置时仅上传、不参与检索。
-
-### 质量与运维
-
-- 管理后台「质量评估」：按时间/反馈类型筛选点踩与点赞，下钻查看 Query、上下文、回答、检索与工具调用 Trace。
-- 管理员可标注问题类型（幻觉、检索超时、答案不完整等）、填写备注并标记已处理。
-- 审计日志覆盖管理员操作与计划任务；SSE 通知在线推送，离线补发未读消息。
-- 队列深度、失败率、Embedding 健康度、检索延迟、模型 Token 与缓存命中率可在看板查看。
-- 邮件服务独立配置：SMTP、模板、测试发信；频道管理员与订阅者可接收频道通知，运维告警可按角色发送。
-
-## 架构
-
-```mermaid
-flowchart LR
-    B[Browser / Desktop] -->|REST + SSE| F[Vue 3]
-    F -->|/api/v1| A[Spring Boot]
-    A --> P[(PostgreSQL + pgvector)]
-    A --> R[(Redis)]
-    A --> S[(MinIO / S3)]
-    A --> Q[Ingestion Queue]
-    Q --> W[Parse / Embed Workers]
-    W --> P
-    A -->|OpenAI compatible| M[Model providers]
-    M --> O[Ollama / Cloud APIs]
-    A -->|web_search / web_fetch| T[Web tools]
-```
-
-后端按 `system`、`rag`、`security`、`common` 分包；前端位于 `cognia-ui`，使用 Vue 3、Vite、Tailwind CSS 与 shadcn-vue。
-
-## Docker Compose 快速开始
-
-前置条件：Docker 24+、Docker Compose v2，以及至少 4 GB 可用内存。
+Requirements: Docker 24+, Docker Compose v2 and at least 4 GB of available memory.
 
 ```bash
+git clone https://github.com/bao-cn/Cognia.git
+cd Cognia
+
 cp .env.example .env
-# 修改 .env 中的数据库、JWT、SETTINGS_SECRET、管理员和 MinIO 密码
+# Set database, JWT, SETTINGS_SECRET, admin and MinIO credentials in .env
+
 docker compose up -d --build
 ```
 
-首次构建会编译后端并打包前端，完成后访问：
+Once the first build finishes:
 
-| 服务 | 地址 |
+| Service | URL |
 | --- | --- |
-| Web | http://localhost:8088 |
-| API | http://localhost:8080 |
-| MinIO Console | http://localhost:9001 |
-| PostgreSQL | localhost:5432 |
-| Redis | localhost:6379 |
+| Web app | <http://localhost:8088> |
+| API | <http://localhost:8080> |
+| MinIO console | <http://localhost:9001> |
+| PostgreSQL | `localhost:5432` |
+| Redis | `localhost:6379` |
 
-登录账号由 `.env` 的 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 决定，默认是 `admin / Admin@123`，请立即修改。
+The initial admin account comes from `ADMIN_USERNAME` / `ADMIN_PASSWORD`. Change it before exposing the stack. The Compose fallback is `admin / Admin@123`.
 
-### 首次配置
+### First-run checklist
 
-登录后进入控制台，至少完成对象存储和模型配置：
+1. **Object storage** — endpoint `http://minio:9000`, region `us-east-1`, bucket `cognia`, credentials from `.env`; enable path-style access, then run the connection test.
+2. **Models** — add an OpenAI-compatible provider, fetch models and choose a chat model, embedding model and optional reranker. The embedding dimension must match the existing vector index.
+3. **Retrieval** — choose the default models, chunking, `top_k`, `top_n`, reranking, context compression and cache behavior.
+4. **System settings** — configure site details, registration policy, SMTP, upload rules, recycle-bin retention and scheduled tasks.
 
-1. **对象存储**：Endpoint 填 `http://minio:9000`（容器内访问），Region 填 `us-east-1`，Bucket 填 `cognia`，AccessKey/SecretKey 使用 `.env` 中的 MinIO 账号，开启路径风格访问后执行连接测试。
-2. **模型配置**：添加 OpenAI 兼容供应商，拉取模型并选择 Chat / Embedding / Rerank 模型；Embedding 维度必须与知识库一致。
-3. **检索参数**：选择默认模型，按需调整切片、`top_k`、`top_n`、重排、上下文压缩与缓存。
-4. **系统设置**：配置站点信息、注册策略、SMTP、上传类型、回收站留存期与计划任务。
+> **Presigned URLs:** browsers cannot resolve the container-only hostname `minio:9000`. In production, use an object-storage endpoint reachable by both the backend and the browser, or put MinIO behind a reverse proxy.
 
-> 浏览器直连 MinIO 的预签名地址时，`minio:9000` 这个容器内域名不可解析。生产环境请把对象存储 Endpoint 换成浏览器可访问的公网/内网域名；本地如需直连预览，可让后端与 MinIO 使用同一可解析的主机名，或配置反向代理。
+### Optional: local Ollama
 
-### 可选：本地 Ollama
-
-Ollama 不参与默认启动，只有需要本地模型时才启用：
+Ollama is not started by default:
 
 ```bash
-# .env 中设置容器内地址
+# .env
 OLLAMA_BASE_URL=http://ollama:11434
 
-# 启动 Ollama（可选 profile）
 docker compose --profile ollama up -d ollama
 docker compose up -d backend
 ```
 
-后端检测到 `OLLAMA_BASE_URL` 且尚无 Ollama 供应商时，会自动创建并启用 `Ollama（本地）` 供应商；后台「模型配置」页即可查看连接状态、拉取本地模型。连接已有的外部 Ollama 时，把 `OLLAMA_BASE_URL` 指向其地址后重启后端，或在页面手动添加供应商。
+When `OLLAMA_BASE_URL` is reachable and no Ollama provider exists, the backend creates and enables an `Ollama (local)` provider automatically. To use an external Ollama instance, point `OLLAMA_BASE_URL` at it and restart the backend, or add the provider manually in the console.
 
-常用命令：
+Useful commands:
 
 ```bash
-docker compose logs -f backend     # 查看后端日志
-docker compose ps                  # 查看服务状态
-docker compose down                # 停止，保留数据
-docker compose down -v             # 停止并删除数据库/对象存储数据
+docker compose logs -f backend   # follow backend logs
+docker compose ps                # service status
+docker compose down              # stop, keep volumes
+docker compose down -v           # stop and delete database/object-storage data
 ```
 
-## 本地开发
+### Local development
 
-只用 Compose 启动基础设施：
+Start only the infrastructure:
 
 ```bash
 docker compose up -d postgres redis minio minio-init
 ```
 
-后端（JDK 21）：
+Backend (JDK 21):
 
 ```bash
 export DB_URL=jdbc:postgresql://localhost:5432/cognia
 export DB_USERNAME=cognia
-export DB_PASSWORD=<与 compose 一致>
+export DB_PASSWORD=<same as compose>
 export REDIS_HOST=localhost
 ./mvnw spring-boot:run
 ```
 
-前端（Node 22 + pnpm 11）：
+Frontend (Node 22 + pnpm 11):
 
 ```bash
 cd cognia-ui
@@ -163,60 +113,160 @@ pnpm install
 pnpm dev
 ```
 
-开发地址为 http://localhost:5173，Vite 会把 `/api` 代理到 `http://localhost:8080`。后端启动时自动执行 `src/main/resources/db/schema.sql`，无需手动建表。
+The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhost:8080`. The backend applies `src/main/resources/db/schema.sql` on startup, so no manual migration is required.
 
-## 关键环境变量
+## Features
 
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | `localhost:5432/cognia` / `postgres` / `123456` | PostgreSQL |
-| `REDIS_HOST` / `REDIS_PORT` | `localhost` / `6379` | Redis |
-| `JWT_SECRET` | 开发内置值 | JWT 签名密钥，至少 32 字节 |
-| `SETTINGS_SECRET` | 开发内置值 | 数据库密钥加密主密钥，变更后旧密钥无法解密 |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_EMAIL` | `admin` / `Admin@123` / `admin@cognia.local` | 初始管理员 |
-| `CORS_ALLOWED_ORIGINS` | 本地开发地址 | 允许直接访问 API 的前端来源 |
-| `MAIL_EXPOSE_CODE` | `false` | 是否在接口响应中返回邮箱验证码，仅开发使用 |
-| `INIT_DATA_ENABLED` | `true` | 是否初始化角色、权限、管理员与默认数据 |
-| `APP_TIME_ZONE` | `Asia/Shanghai` | 默认时区 |
-| `OLLAMA_BASE_URL` | 空 | 可选，指向本地/外部 Ollama 的 `http://host:11434` |
+### Knowledge spaces
 
-对象存储、模型、检索、提示词、SMTP、注册策略与计划任务都在数据库/控制台中维护，不依赖环境变量。完整配置与接口说明见 [`docs/API.md`](docs/API.md)。
+- Personal and team channels with public/private visibility, roles, subscriptions and notifications.
+- Multi-level folders, channel archive, pinning, URL-addressable folder paths and a grid/list file manager.
+- `README.md` is rendered as channel documentation; `AGENT.md` is injected into the channel's assistant context. Neither is vectorized, and `assets/` images are resolved automatically.
+- PDF, DOCX, XLSX, PPTX, Markdown, TXT, HTML, CSV and JSON ingestion; image-only PDFs can use OCR.
+- Recycle-bin-first deletion with restore and permanent-delete flows. Account deletion and team dissolution are handled by background cleanup jobs.
 
-## 项目结构
+### Retrieval and chat
+
+- PostgreSQL + pgvector, HNSW indexing and permission-aware retrieval across channels.
+- Keyword recall as a complement to vector search; reranker failures are surfaced in traces instead of being reported as success.
+- SSE streaming, reasoning output, function calling, `web_search` / `web_fetch`, inline citations and source previews.
+- Channel mentions, temporary chats, archives, fork/regenerate/edit-and-resend and message-level feedback.
+- Context-window management, compression thresholds, semantic cache and retrieval cache, with cache hit rate and context usage shown in the composer.
+
+### Ingestion and models
+
+- OpenAI Chat / OpenAI Response / Anthropic Messages protocols; Ollama for local LLMs, embeddings and reranking.
+- Per-model visibility, context window, output limit, vision support and reasoning levels.
+- Durable ingestion queue with separate parse/embed stages, worker leases, backoff, dead-letter requeue and configurable concurrency.
+- Embedding failures never write fake vectors; health, retries and channel-level rebuild status are visible in the console.
+- Optional vision captions for images before embedding. Without a vision model, images are stored but excluded from retrieval.
+
+### Operations and security
+
+- Quality review for thumbs-up/down feedback with query, context, answer, retrieval and tool-call traces.
+- Audit log, scheduled tasks, online SSE notifications and offline inbox replay.
+- Dashboard for queue depth, failures, embedding health, retrieval latency, token usage and cache hit rate.
+- SMTP configuration, editable mail templates and test delivery; channel and issue notifications fan out to email and in-app inbox.
+- TOTP two-factor authentication, OAuth/OIDC providers, registration controls, Turnstile and granular role permissions.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Web app / desktop] -->|REST + SSE| V[Vue 3]
+    V -->|/api/v1| A[Spring Boot]
+    A --> P[(PostgreSQL + pgvector)]
+    A --> R[(Redis)]
+    A --> S[(MinIO / S3)]
+    A --> Q[Ingestion queue]
+    Q --> W[Parse / embed workers]
+    W --> P
+    A -->|OpenAI-compatible| M[Model providers]
+    M --> O[Ollama / cloud APIs]
+    A -->|web_search / web_fetch| T[Web tools]
+```
+
+The backend is split into `system`, `rag`, `security` and `common` packages. The app lives in `cognia-ui` (Vue 3, Vite, Tailwind CSS, shadcn-vue). The public marketing site lives in `cognia-web` (Next.js, static export).
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="./docs/screenshots/channel-file-manager.png" alt="Channel file manager with folders and document list" /></td>
+    <td width="50%"><img src="./docs/screenshots/channel-processing-retry.png" alt="Document processing records and retry controls" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Channel file manager</sub></td>
+    <td align="center"><sub>Ingestion records and retry</sub></td>
+  </tr>
+</table>
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [`docs/API.md`](docs/API.md) | REST API reference and payload examples (Chinese) |
+| [`cognia-web/README.md`](cognia-web/README.md) | Marketing site development, SEO and deployment |
+| [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) | Third-party components and licenses |
+| [`LICENSE`](LICENSE) | MIT license |
+
+## Configuration
+
+Cognia works out of the box with environment variables only for bootstrap. Object storage, model providers, retrieval parameters, prompts, SMTP, registration policy and scheduled tasks are stored in the database and edited in the console.
+
+| Variable | Purpose |
+| --- | --- |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL database used by Compose |
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Direct backend datasource override |
+| `REDIS_HOST`, `REDIS_PORT` | Redis connection |
+| `JWT_SECRET` | JWT signing key; at least 32 bytes |
+| `SETTINGS_SECRET` | Master key for encrypted database secrets; changing it makes existing secrets unreadable |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | Initial administrator |
+| `CORS_ALLOWED_ORIGINS` | Browser origins allowed to call the API directly |
+| `OLLAMA_BASE_URL` | Optional local or external Ollama endpoint |
+| `INIT_DATA_ENABLED` | Seed roles, permissions, admin and default data |
+| `APP_TIME_ZONE` | Default display time zone |
+
+See [`.env.example`](.env.example) for the complete Compose configuration. Never commit real credentials.
+
+## Repository layout
 
 ```text
 src/main/java/bao/gabriel/cognia/
-  system/    用户、团队、频道、设置、通知、审计、存储、邮件、任务
-  rag/       模型、检索、对话、工具、缓存、反馈、文档处理队列
-  security/  JWT、会话、权限、Turnstile
-  common/    响应、异常、加密、文档解析、OCR、结构化切片
-src/main/resources/db/schema.sql   幂等数据库结构
-cognia-ui/                         Vue 3 前端
-cognia-web/                        Next.js 产品宣传页（静态导出）
-docker-compose.yml                 本地/单机部署
+  system/     users, teams, channels, settings, notifications, audit, storage, mail, tasks
+  rag/        models, retrieval, chat, tools, cache, feedback, ingestion queue
+  security/   JWT, sessions, permissions, Turnstile
+  common/     API envelope, exceptions, crypto, document parsing, OCR, chunking
+src/main/resources/db/schema.sql   idempotent database schema
+cognia-ui/                         Vue 3 app and desktop packaging
+cognia-web/                        Next.js marketing site (static export)
+docs/                              API reference and screenshots
+docker-compose.yml                 local / single-host deployment
 ```
 
-## 构建与测试
+## Build and test
 
 ```bash
-./mvnw -DskipTests compile                 # 后端编译
-./mvnw test                                # 后端测试
-cd cognia-ui && pnpm build                 # 前端类型检查 + 构建
-cd cognia-web && npm install && npm run build   # 产品宣传页静态导出到 out/
+./mvnw -DskipTests compile                      # backend compile
+./mvnw test                                     # backend tests
+cd cognia-ui && pnpm build                      # type-check + frontend build
+cd cognia-web && npm install && npm run build   # marketing site -> out/
 ```
 
-桌面端打包使用 `cd cognia-ui && pnpm dist:desktop`，许可证与第三方声明会随安装包分发。
+Desktop packaging:
 
-## 安全说明
+```bash
+cd cognia-ui
+pnpm dist:desktop
+```
 
-- 生产环境必须修改 JWT、SETTINGS、数据库、MinIO 与管理员密码。
-- 不要提交 `.env`、访问令牌、模型 API Key 或对象存储密钥。
-- 上传类型、单文件大小、回收站留存期和团队权限均可在后台收紧。
-- 公开部署建议在前端 Nginx 之外再加一层 HTTPS 反向代理，并限制数据库、Redis、MinIO 的端口暴露。
-- 第三方登录、2FA 与 OIDC 由管理员按需启用；未配置时不会暴露入口。
+License and third-party notices are bundled with the desktop build.
 
-## 文档与许可
+## Security
 
-- API 与配置：[`docs/API.md`](docs/API.md)
-- 第三方组件与许可：[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
-- 项目许可：[MIT](LICENSE)
+- Replace every default secret before exposing Cognia to the internet.
+- Keep `.env`, model API keys, object-storage credentials and access tokens out of Git.
+- Restrict upload types, file size, recycle-bin retention and team permissions in the console.
+- Put HTTPS and authentication in front of public deployments; avoid exposing PostgreSQL, Redis and MinIO ports directly.
+- OAuth, OIDC and two-factor authentication are opt-in and stay hidden until configured.
+
+## Contributing
+
+Issues and pull requests are welcome. For larger changes, open an issue first so the design can be discussed before implementation. Please keep pull requests focused, include the relevant build/test results, and never commit credentials or generated data.
+
+## Acknowledgements
+
+Cognia is built on the work of these open-source projects:
+
+- [Spring Boot](https://spring.io/projects/spring-boot) — backend framework
+- [Vue.js](https://vuejs.org/) and [shadcn-vue](https://www.shadcn-vue.com/) — application UI
+- [Next.js](https://nextjs.org/) and [Tailwind CSS](https://tailwindcss.com/) — marketing site
+- [PostgreSQL](https://www.postgresql.org/) and [pgvector](https://github.com/pgvector/pgvector) — relational storage and vector search
+- [MinIO](https://min.io/) — S3-compatible object storage
+- [Ollama](https://ollama.com/) — local model runtime
+
+See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for the complete list.
+
+## License
+
+[MIT](LICENSE) © Cognia contributors
