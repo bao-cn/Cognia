@@ -192,6 +192,7 @@ src/main/java/bao/gabriel/cognia/
   common/    响应、异常、加密、文档解析、OCR、结构化切片
 src/main/resources/db/schema.sql   幂等数据库结构
 cognia-ui/                         Vue 3 前端
+cognia-web/                        Next.js 产品宣传页（静态导出）
 docker-compose.yml                 本地/单机部署
 ```
 
@@ -201,6 +202,7 @@ docker-compose.yml                 本地/单机部署
 ./mvnw -DskipTests compile                 # 后端编译
 ./mvnw test                                # 后端测试
 cd cognia-ui && pnpm build                 # 前端类型检查 + 构建
+cd cognia-web && npm install && npm run build   # 产品宣传页静态导出到 out/
 ```
 
 桌面端打包使用 `cd cognia-ui && pnpm dist:desktop`，许可证与第三方声明会随安装包分发。
