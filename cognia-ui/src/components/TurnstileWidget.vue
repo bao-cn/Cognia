@@ -51,7 +51,8 @@ function loadScript(): Promise<void> {
       return
     }
     const script = document.createElement('script')
-    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+    // https://developers.cloudflare.com/turnstile/get-started/turnstile-in-china/
+    script.src = 'https://challenges.cloudflare-cn.com/turnstile/v0/api.js?render=explicit'
     script.async = true
     script.defer = true
     script.dataset.cogniaTurnstile = 'true'
