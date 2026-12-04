@@ -1431,3 +1431,41 @@ CREATE TABLE IF NOT EXISTS kb_issue_comment (
     create_time      TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_kb_issue_comment_issue ON kb_issue_comment (issue_id, create_time);
+
+-- ---------------------------------------------------------------------------
+-- Chat bots
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sys_bot (
+    id           BIGINT       PRIMARY KEY,
+    owner_id     BIGINT       NOT NULL,
+    name         VARCHAR(64)  NOT NULL,
+    platform     VARCHAR(16)  NOT NULL,
+    callback_token VARCHAR(64),
+    credentials  TEXT         NOT NULL,
+    security_mode BOOLEAN     NOT NULL DEFAULT FALSE,
+    enabled      BOOLEAN      NOT NULL DEFAULT TRUE,
+    create_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_sys_bot_owner ON sys_bot (owner_id, create_time DESC);
+ALTER TABLE sys_bot ADD COLUMN IF NOT EXISTS callback_token VARCHAR(64);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sys_bot_callback_token ON sys_bot (callback_token) WHERE callback_token IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS sys_bot_channel (
+    id          BIGSERIAL PRIMARY KEY,
+    bot_id      BIGINT    NOT NULL,
+    channel_id  BIGINT    NOT NULL,
+    create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sys_bot_channel ON sys_bot_channel (bot_id, channel_id);
+CREATE INDEX IF NOT EXISTS idx_sys_bot_channel_channel ON sys_bot_channel (channel_id);
+
+CREATE TABLE IF NOT EXISTS sys_bot_user_binding (
+    id               BIGSERIAL PRIMARY KEY,
+    bot_id           BIGINT       NOT NULL,
+    platform_user_id VARCHAR(128) NOT NULL,
+    user_id          BIGINT       NOT NULL,
+    create_time      TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sys_bot_user_binding ON sys_bot_user_binding (bot_id, platform_user_id);
+CREATE INDEX IF NOT EXISTS idx_sys_bot_user_binding_user ON sys_bot_user_binding (user_id);
