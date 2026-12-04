@@ -77,6 +77,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/register/suggestions").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/link", "/api/v1/auth/oauth/register").permitAll()
                         .requestMatchers("/api/v1/public/**", "/error", "/favicon.ico").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bots/callback/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

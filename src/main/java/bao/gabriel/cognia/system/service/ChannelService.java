@@ -80,6 +80,8 @@ public interface ChannelService {
      * Write access mirrors document upload rights: personal owner or team
      * OWNER/MANAGER/EDITOR/MAINTAINER.
      */
+    boolean canRead(Long channelId, Long userId);
+
     boolean hasWriteAccess(Long channelId, Long userId);
 
     boolean hasNotificationAccess(Long channelId, Long userId);

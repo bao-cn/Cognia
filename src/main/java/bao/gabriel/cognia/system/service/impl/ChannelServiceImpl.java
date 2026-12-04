@@ -498,6 +498,15 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
+    public boolean canRead(Long channelId, Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        Channel channel = channelMapper.selectById(channelId);
+        return channel != null && access(channel, userId).read();
+    }
+
+    @Override
     public boolean hasWriteAccess(Long channelId, Long userId) {
         Channel channel = channelMapper.selectById(channelId);
         return channel != null && access(channel, userId).write();

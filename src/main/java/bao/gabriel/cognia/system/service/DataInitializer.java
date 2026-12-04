@@ -85,7 +85,9 @@ public class DataInitializer implements ApplicationRunner {
             new PermissionSeed("channel:read", "查看频道", "API", "/api/v1/channels", "GET", 83),
             new PermissionSeed("channel:create", "创建频道", "API", "/api/v1/channels", "POST", 84),
             new PermissionSeed("document:read", "查看频道文档", "API", "/api/v1/channels/{id}/documents", "GET", 85),
-            new PermissionSeed("document:upload", "上传频道文件", "API", "/api/v1/channels/{id}/documents", "POST", 86)
+            new PermissionSeed("document:upload", "上传频道文件", "API", "/api/v1/channels/{id}/documents", "POST", 86),
+            new PermissionSeed("bot:read", "查看机器人", "API", "/api/v1/bots", "GET", 90),
+            new PermissionSeed("bot:manage", "管理机器人", "API", "/api/v1/bots", "POST", 91)
     );
 
     private final InitProperties initProperties;
@@ -174,7 +176,7 @@ public class DataInitializer implements ApplicationRunner {
     private void syncUserBaseline(Role userRole, List<Permission> permissions) {
         java.util.Set<String> baseline = java.util.Set.of(
                 "chat:read", "chat:use", "team:create", "channel:read",
-                "channel:create", "document:read", "document:upload");
+                "channel:create", "document:read", "document:upload", "bot:read", "bot:manage");
         for (Permission permission : permissions) {
             if (!baseline.contains(permission.getCode())) continue;
             Long count = rolePermissionMapper.selectCount(new LambdaQueryWrapper<RolePermission>()
