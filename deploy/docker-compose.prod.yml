@@ -1,0 +1,9 @@
+# Production overlay: run prebuilt images instead of building on the host.
+# Usage: docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d
+services:
+  backend:
+    image: cognia-backend:dev
+    build: !reset null
+  frontend:
+    image: cognia-frontend:dev
+    build: !reset null
