@@ -47,6 +47,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: '我的频道' },
       },
       {
+        name: 'Bots',
+        path: 'bots',
+        component: () => import('@/pages/Bots.vue'),
+        meta: { title: '机器人', permissions: ['bot:read'] },
+      },
+      {
         name: 'Archive',
         path: 'archive',
         component: () => import('@/pages/Archive.vue'),

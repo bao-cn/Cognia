@@ -5,6 +5,7 @@ import {
   IconBrandSafari,
   IconHash,
   IconSearch,
+  IconRobot,
 } from "@tabler/icons-vue"
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/tooltip'
 import { useRouter } from 'vue-router'
 import { useSearchStore } from '@/stores/search'
+import { useUserStore } from '@/stores/user'
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -26,6 +28,7 @@ import {
 
 const router = useRouter()
 const searchStore = useSearchStore()
+const userStore = useUserStore()
 const emit = defineEmits<{ 'newChat': []; 'temporaryChat': [] }>()
 </script>
 
@@ -82,6 +85,15 @@ const emit = defineEmits<{ 'newChat': []; 'temporaryChat': [] }>()
           <SidebarMenuButton @click="router.push('/channels')">
             <IconHash />
             <span>我的频道</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+
+      <SidebarMenu v-if="userStore.hasPermission('bot:read')">
+        <SidebarMenuItem>
+          <SidebarMenuButton @click="router.push('/bots')">
+            <IconRobot />
+            <span>机器人</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>

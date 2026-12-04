@@ -1407,3 +1407,56 @@ export interface CreateIssueCommentPayload {
   body: string
   quoteCommentId?: number | null
 }
+
+// ---------------------------------------------------------------------------
+// Chat bots
+// ---------------------------------------------------------------------------
+export type BotPlatform = 'FEISHU' | 'DINGTALK' | 'QQ'
+
+export interface BotChannelOption {
+  id: number
+  name: string
+  slug: string
+  ownerType: 'USER' | 'TEAM'
+  ownerId: number
+  ownerName: string
+  ownerSlug: string
+  isPublic: boolean
+  subscribed: boolean
+  url?: string
+}
+
+export interface Bot {
+  id: string
+  name: string
+  platform: BotPlatform
+  platformLabel: string
+  securityMode: boolean
+  enabled: boolean
+  credentialConfigured: boolean
+  callbackUrl: string
+  channels: BotChannelOption[]
+  createTime?: string
+  updateTime?: string
+}
+
+export interface SaveBotPayload {
+  name: string
+  platform: BotPlatform
+  callbackToken?: string
+  credentials?: Record<string, string>
+  channelIds: number[]
+  securityMode?: boolean
+  enabled?: boolean
+}
+
+export interface BotUserBinding {
+  id: number
+  platformUserId: string
+  userId: number
+  username?: string
+  nickname?: string
+  createTime?: string
+}
+
+

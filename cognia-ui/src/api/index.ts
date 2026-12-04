@@ -2,6 +2,7 @@ export { authApi } from './auth'
 export { userApi } from './user'
 export { permissionApi, roleApi } from './role'
 export { settingsApi } from './settings'
+export { botApi } from './bot'
 export { legalApi } from './legal'
 export { teamApi } from './team'
 export { storageApi } from './storage'
@@ -32,6 +33,7 @@ import { authApi } from './auth'
 import { userApi } from './user'
 import { permissionApi, roleApi } from './role'
 import { settingsApi } from './settings'
+import { botApi } from './bot'
 import { legalApi } from './legal'
 import { issueApi } from './issue'
 import { teamApi } from './team'
@@ -64,6 +66,7 @@ export const api = {
   role: roleApi,
   permission: permissionApi,
   settings: settingsApi,
+  bots: botApi,
   legal: legalApi,
   teams: teamApi,
   storage: storageApi,
