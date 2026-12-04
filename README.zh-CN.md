@@ -37,7 +37,7 @@ git clone https://github.com/bao-cn/Cognia.git
 cd Cognia
 
 cp .env.example .env
-# 修改 .env 中的数据库、JWT、SETTINGS_SECRET、管理员和 MinIO 密码
+# 修改 .env 中的数据库、JWT、SETTINGS_SECRET、管理员和 S3 密码
 
 docker compose up -d --build
 ```
@@ -48,7 +48,7 @@ docker compose up -d --build
 | --- | --- |
 | Web 应用 | <http://localhost:8088> |
 | API | <http://localhost:8080> |
-| MinIO 控制台 | <http://localhost:9001> |
+| 对象存储控制台 | <http://localhost:9001> |
 | PostgreSQL | `localhost:5432` |
 | Redis | `localhost:6379` |
 
@@ -56,12 +56,12 @@ docker compose up -d --build
 
 ### 首次配置
 
-1. **对象存储**：Endpoint 填 `http://minio:9000`，Region 填 `us-east-1`，Bucket 填 `cognia`，账号密码使用 `.env` 中的 MinIO 配置；开启路径风格访问后执行连接测试。
+1. **对象存储**：S3 Endpoint 填 `http://s3:9000`，Region 填 `us-east-1`，Bucket 填 `cognia`，账号密码使用 `.env` 中的 S3 配置；开启路径风格访问后执行连接测试。
 2. **模型配置**：添加 OpenAI 兼容供应商，拉取模型并选择 Chat、Embedding 与可选的 Rerank 模型。Embedding 维度必须与现有向量索引一致。
 3. **检索参数**：选择默认模型，调整切片、`top_k`、`top_n`、重排、上下文压缩与缓存策略。
 4. **系统设置**：配置站点信息、注册策略、SMTP、上传限制、回收站留存期与计划任务。
 
-> **预签名地址：** 浏览器无法解析容器内域名 `minio:9000`。生产环境请使用后端与浏览器都能访问的对象存储地址，或为 MinIO 配置反向代理。
+> **预签名地址：** 浏览器无法解析容器内域名 `s3:9000`。生产环境请使用后端与浏览器都能访问的 S3 地址，或为对象存储配置反向代理。
 
 ### 可选：本地 Ollama
 
@@ -91,7 +91,7 @@ docker compose down -v           # 停止并删除数据库/对象存储数据
 只启动基础设施：
 
 ```bash
-docker compose up -d postgres redis minio minio-init
+docker compose up -d postgres redis s3 s3-init
 ```
 
 后端（JDK 21）：
@@ -157,7 +157,7 @@ flowchart LR
     V -->|/api/v1| A[Spring Boot]
     A --> P[(PostgreSQL + pgvector)]
     A --> R[(Redis)]
-    A --> S[(MinIO / S3)]
+    A --> S[(S3 object storage)]
     A --> Q[文档处理队列]
     Q --> W[解析 / 向量化 Worker]
     W --> P
@@ -247,7 +247,7 @@ pnpm dist:desktop
 - 对公网开放前，替换所有默认密钥与管理员密码。
 - 不要提交 `.env`、模型 API Key、对象存储凭据或访问令牌。
 - 在控制台收紧上传类型、文件大小、回收站留存期与团队权限。
-- 公网部署请在应用前增加 HTTPS 与认证，避免直接暴露 PostgreSQL、Redis、MinIO 端口。
+- 公网部署请在应用前增加 HTTPS 与认证，避免直接暴露 PostgreSQL、Redis、对象存储端口。
 - OAuth、OIDC 与两步验证默认按需开启，未配置时不会暴露入口。
 
 ## 贡献
@@ -262,7 +262,7 @@ Cognia 建立在以下开源项目之上：
 - [Vue.js](https://vuejs.org/) 与 [shadcn-vue](https://www.shadcn-vue.com/) — 应用界面
 - [Next.js](https://nextjs.org/) 与 [Tailwind CSS](https://tailwindcss.com/) — 产品宣传页
 - [PostgreSQL](https://www.postgresql.org/) 与 [pgvector](https://github.com/pgvector/pgvector) — 关系存储与向量检索
-- [MinIO](https://min.io/) — S3 兼容对象存储
+- 自托管部署使用 S3 兼容对象存储
 - [Ollama](https://ollama.com/) — 本地模型运行时
 
 完整清单见 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)。

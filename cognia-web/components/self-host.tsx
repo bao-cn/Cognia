@@ -7,7 +7,7 @@ const points = [
   {
     icon: Container,
     title: "一条命令启动",
-    description: "Web、API、PostgreSQL/pgvector、Redis、MinIO 由 Compose 一起编排。",
+    description: "Web、API、Web、API、PostgreSQL/pgvector、Redis 与 S3 对象存储由 Compose 一起编排。",
   },
   {
     icon: Database,

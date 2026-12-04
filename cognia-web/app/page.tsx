@@ -89,7 +89,7 @@ export default function HomePage() {
 }
 
 function TechStrip() {
-  const stack = ["Spring Boot", "Vue 3", "PostgreSQL + pgvector", "Redis", "MinIO", "Ollama", "Docker Compose"];
+  const stack = ["Spring Boot", "Vue 3", "PostgreSQL + pgvector", "Redis", "S3 Object Storage", "Ollama", "Docker Compose"];
   return (
     <section className="reveal border-y border-white/[0.05] py-5" aria-label="技术栈">
       <div className="container-page flex items-center gap-6">

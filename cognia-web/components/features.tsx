@@ -49,7 +49,7 @@ const features = [
   {
     icon: ShieldCheck,
     title: "数据留在自己手里",
-    description: "Docker Compose 自托管，PostgreSQL + pgvector、MinIO、Redis 全部可控；MIT License。",
+    description: "Docker Compose 自托管，PostgreSQL + pgvector、S3 对象存储、Redis 全部可控；MIT License。",
     span: "lg:col-span-2",
     visual: <DeployVisual />,
   },
@@ -231,7 +231,7 @@ function LicenseVisual() {
 function DeployVisual() {
   return (
     <div className="flex flex-wrap gap-2 text-[9px]">
-      {["PostgreSQL + pgvector", "Redis", "MinIO / S3", "Docker Compose", "MIT License"].map((item) => (
+      {["PostgreSQL + pgvector", "Redis", "S3 对象存储", "Docker Compose", "MIT License"].map((item) => (
         <span key={item} className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.07] px-2 py-1.5 text-white/45">
           <Check className="size-2.5 text-emerald-300/70" />
           {item}

@@ -37,7 +37,7 @@ git clone https://github.com/bao-cn/Cognia.git
 cd Cognia
 
 cp .env.example .env
-# Set database, JWT, SETTINGS_SECRET, admin and MinIO credentials in .env
+# Set database, JWT, SETTINGS_SECRET, admin and S3 credentials in .env
 
 docker compose up -d --build
 ```
@@ -48,7 +48,7 @@ Once the first build finishes:
 | --- | --- |
 | Web app | <http://localhost:8088> |
 | API | <http://localhost:8080> |
-| MinIO console | <http://localhost:9001> |
+| Object storage console | <http://localhost:9001> |
 | PostgreSQL | `localhost:5432` |
 | Redis | `localhost:6379` |
 
@@ -56,12 +56,12 @@ The initial admin account comes from `ADMIN_USERNAME` / `ADMIN_PASSWORD`. Change
 
 ### First-run checklist
 
-1. **Object storage** — endpoint `http://minio:9000`, region `us-east-1`, bucket `cognia`, credentials from `.env`; enable path-style access, then run the connection test.
+1. **Object storage** — S3 endpoint `http://s3:9000`, region `us-east-1`, bucket `cognia`, credentials from `.env`; enable path-style access, then run the connection test.
 2. **Models** — add an OpenAI-compatible provider, fetch models and choose a chat model, embedding model and optional reranker. The embedding dimension must match the existing vector index.
 3. **Retrieval** — choose the default models, chunking, `top_k`, `top_n`, reranking, context compression and cache behavior.
 4. **System settings** — configure site details, registration policy, SMTP, upload rules, recycle-bin retention and scheduled tasks.
 
-> **Presigned URLs:** browsers cannot resolve the container-only hostname `minio:9000`. In production, use an object-storage endpoint reachable by both the backend and the browser, or put MinIO behind a reverse proxy.
+> **Presigned URLs:** browsers cannot resolve the container-only hostname `s3:9000`. In production, use an S3 endpoint reachable by both the backend and the browser, or put object storage behind a reverse proxy.
 
 ### Optional: local Ollama
 
@@ -91,7 +91,7 @@ docker compose down -v           # stop and delete database/object-storage data
 Start only the infrastructure:
 
 ```bash
-docker compose up -d postgres redis minio minio-init
+docker compose up -d postgres redis s3 s3-init
 ```
 
 Backend (JDK 21):
@@ -157,7 +157,7 @@ flowchart LR
     V -->|/api/v1| A[Spring Boot]
     A --> P[(PostgreSQL + pgvector)]
     A --> R[(Redis)]
-    A --> S[(MinIO / S3)]
+    A --> S[(S3 object storage)]
     A --> Q[Ingestion queue]
     Q --> W[Parse / embed workers]
     W --> P
@@ -186,6 +186,7 @@ The backend is split into `system`, `rag`, `security` and `common` packages. The
 | Document | Contents |
 | --- | --- |
 | [`docs/API.md`](docs/API.md) | REST API reference and payload examples (Chinese) |
+| [`docs/BOTS.md`](docs/BOTS.md) | Feishu, DingTalk and QQ group bot setup, callbacks and security modes (Chinese) |
 | [`cognia-web/README.md`](cognia-web/README.md) | Marketing site development, SEO and deployment |
 | [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) | Third-party components and licenses |
 | [`LICENSE`](LICENSE) | MIT license |
@@ -247,7 +248,7 @@ License and third-party notices are bundled with the desktop build.
 - Replace every default secret before exposing Cognia to the internet.
 - Keep `.env`, model API keys, object-storage credentials and access tokens out of Git.
 - Restrict upload types, file size, recycle-bin retention and team permissions in the console.
-- Put HTTPS and authentication in front of public deployments; avoid exposing PostgreSQL, Redis and MinIO ports directly.
+- Put HTTPS and authentication in front of public deployments; avoid exposing PostgreSQL, Redis and object-storage ports directly.
 - OAuth, OIDC and two-factor authentication are opt-in and stay hidden until configured.
 
 ## Contributing
@@ -262,7 +263,7 @@ Cognia is built on the work of these open-source projects:
 - [Vue.js](https://vuejs.org/) and [shadcn-vue](https://www.shadcn-vue.com/) — application UI
 - [Next.js](https://nextjs.org/) and [Tailwind CSS](https://tailwindcss.com/) — marketing site
 - [PostgreSQL](https://www.postgresql.org/) and [pgvector](https://github.com/pgvector/pgvector) — relational storage and vector search
-- [MinIO](https://min.io/) — S3-compatible object storage
+- S3-compatible object storage for self-hosted deployments
 - [Ollama](https://ollama.com/) — local model runtime
 
 See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) for the complete list.

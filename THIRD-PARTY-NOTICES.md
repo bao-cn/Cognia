@@ -137,7 +137,6 @@ Cognia 以 MIT License 发布。Copyright (c) 2026 Cognia contributors.
 | --- | --- | --- |
 | PostgreSQL | PostgreSQL License | https://www.postgresql.org/ |
 | Redis 7 | BSD 3-Clause | https://redis.io/ |
-| MinIO Server | GNU AGPL v3.0 | https://min.io/ |
 
 ## 五、许可证文本
 

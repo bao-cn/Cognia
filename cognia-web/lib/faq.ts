@@ -17,7 +17,7 @@ export const faqItems = [
   {
     question: "如何部署 Cognia？",
     answer:
-      "推荐使用 Docker Compose，一条命令启动 Web、API、PostgreSQL/pgvector、Redis 和 MinIO。也支持分别部署前端、后端和对象存储，配置项可以全部在管理后台完成。",
+      "推荐使用 Docker Compose，一条命令启动 Web、API、PostgreSQL/pgvector、Redis 和 S3 对象存储。也支持分别部署前端、后端和对象存储，配置项可以全部在管理后台完成。",
   },
   {
     question: "回答会给出引用来源吗？",
