@@ -74,6 +74,7 @@ services:
       - "11434:11434"
 
   backend:
+    image: ${BACKEND_IMAGE:-cognia-backend:dev}
     build:
       context: .
       dockerfile: Dockerfile
@@ -115,6 +116,7 @@ services:
       start_period: 40s
 
   frontend:
+    image: ${FRONTEND_IMAGE:-cognia-frontend:dev}
     build:
       context: ./cognia-ui
       dockerfile: Dockerfile
