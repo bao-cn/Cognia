@@ -66,7 +66,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 p-4 md:p-6">
+  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="flex flex-col gap-1">
         <h1 class="flex items-center gap-2 text-xl font-semibold"><IconHash class="size-5 text-muted-foreground" />我的频道</h1>
