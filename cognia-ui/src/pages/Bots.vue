@@ -489,7 +489,7 @@ async function removeBinding(binding: BotUserBinding) {
               : 'hover:border-foreground/25 hover:bg-muted/30'"
             @click="choosePlatform(key as BotPlatform)">
             <span class="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-background">
-              <img :src="meta.icon" alt="" class="size-7 object-contain" />
+              <img :src="meta.icon" alt="" class="object-contain" />
             </span>
             <span class="min-w-0 flex-1">
               <span class="flex items-center gap-2 text-sm font-medium">
