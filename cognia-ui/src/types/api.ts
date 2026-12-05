@@ -384,19 +384,20 @@ export interface LegalDocument {
   type: LegalDocType
   title: string
   content: string
-  version: number
+  version: string
   publishedAt?: string
   updatedAt?: string
 }
 
 export interface ConsentStatus {
   documents: LegalDocument[]
-  consents: Record<string, number>
+  consents: Record<string, string>
   requiresConsent: boolean
 }
 
 export interface UpdateLegalDocumentPayload {
   title: string
+  version: string
   content: string
 }
 

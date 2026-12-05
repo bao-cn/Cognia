@@ -8,7 +8,7 @@ import java.util.Map;
  */
 public record ConsentStatusResponse(
         List<LegalDocumentResponse> documents,
-        Map<String, Integer> consents,
+        Map<String, String> consents,
         boolean requiresConsent
 ) {
 }

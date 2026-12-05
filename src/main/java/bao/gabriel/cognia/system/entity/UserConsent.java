@@ -23,11 +23,11 @@ public class UserConsent {
 
     private String docType;
 
-    private Integer version;
+    private String version;
 
     private LocalDateTime consentedAt;
 
-    public UserConsent(Long userId, String docType, Integer version, LocalDateTime consentedAt) {
+    public UserConsent(Long userId, String docType, String version, LocalDateTime consentedAt) {
         this.userId = userId;
         this.docType = docType;
         this.version = version;

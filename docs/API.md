@@ -948,7 +948,7 @@ Authorization: Bearer <accessToken>
     "type": "PRIVACY",
     "title": "隐私政策",
     "content": "# Cognia 隐私政策\n\n## 一、信息收集……",
-    "version": 1,
+    "version": "1.0.0",
     "publishedAt": "2026-10-25 16:20:00",
     "updatedAt": "2026-10-25 16:20:00"
   }
@@ -966,7 +966,7 @@ Authorization: Bearer <accessToken>
 ```json
 {
   "documents": [{ "...": "同 6.1" }],
-  "consents": { "PRIVACY": 1, "TERMS": 1 },
+  "consents": { "PRIVACY": "1.0.0", "TERMS": "1.0.0" },
   "requiresConsent": false
 }
 ```
@@ -978,7 +978,7 @@ Authorization: Bearer <accessToken>
 `POST /legal/consent`
 
 ```json
-{ "privacyVersion": 1, "termsVersion": 1 }
+{ "privacyVersion": "1.0.0", "termsVersion": "1.0.0" }
 ```
 
 - 版本必须与当前文档一致，否则 `409 / 40900`「协议内容已更新」。
@@ -992,12 +992,13 @@ Authorization: Bearer <accessToken>
 ```json
 {
   "title": "隐私政策",
+  "version": "1.1.0",
   "content": "# 隐私政策\n\n## 一、信息收集\n\n修订后的完整内容……"
 }
 ```
 
-- 内容发生变化时 `version + 1` 并更新 `publishedAt`；仅改标题不增加版本。
-- 发布后所有用户（包括当前管理员）的旧同意版本失效，下次进入应用/登录时弹出重新同意 Dialog。
+- `version` 必须为语义化版本（如 `1.1.0`），且同一文档类型下不可重复；每次发布插入一条新记录，已发布版本不可修改。
+- 当前版本取 `publishedAt` 最新的一条；发布后所有用户（包括当前管理员）的旧同意版本失效，下次进入应用/登录时弹出重新同意 Dialog。
 - 前端设置页会二次确认，提示「所有用户需要重新同意」。
 
 ---

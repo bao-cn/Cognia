@@ -5,7 +5,7 @@ public record LegalDocumentResponse(
         String type,
         String title,
         String content,
-        int version,
+        String version,
         String publishedAt,
         String updatedAt
 ) {

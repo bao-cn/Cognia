@@ -27,8 +27,8 @@ import java.time.LocalDateTime;
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class OpenSourceLicenseInitializer implements ApplicationRunner {
 
-    private static final String RESOURCE = "legal/open-source-license.md";
-    private static final int VERSION = 2;
+    private static final String RESOURCE = "legal/THIRD-PARTY-NOTICES.md";
+    private static final String VERSION = "2.1.0";
 
     private final LegalDocumentMapper legalDocumentMapper;
 
@@ -43,6 +43,8 @@ public class OpenSourceLicenseInitializer implements ApplicationRunner {
             String content = StreamUtils.copyToString(resource.getInputStream(), StandardCharsets.UTF_8).trim();
             LegalDocument document = legalDocumentMapper.selectOne(new LambdaQueryWrapper<LegalDocument>()
                     .eq(LegalDocument::getDocType, LegalDocument.TYPE_OPEN_SOURCE)
+                    .orderByDesc(LegalDocument::getPublishedAt)
+                    .orderByDesc(LegalDocument::getId)
                     .last("LIMIT 1"));
             if (document == null) {
                 document = new LegalDocument();
@@ -57,15 +59,26 @@ public class OpenSourceLicenseInitializer implements ApplicationRunner {
                 log.info("Seeded open-source license from {}", RESOURCE);
                 return;
             }
-            if (content.equals(document.getContent()) && Integer.valueOf(VERSION).equals(document.getVersion())) {
+            if (content.equals(document.getContent()) && VERSION.equals(document.getVersion())) {
                 return;
             }
-            document.setTitle("开放源代码许可");
-            document.setContent(content);
-            document.setVersion(VERSION);
-            document.setPublishedAt(LocalDateTime.now());
-            document.setUpdateTime(LocalDateTime.now());
-            legalDocumentMapper.updateById(document);
+            Long published = legalDocumentMapper.selectCount(new LambdaQueryWrapper<LegalDocument>()
+                    .eq(LegalDocument::getDocType, LegalDocument.TYPE_OPEN_SOURCE)
+                    .eq(LegalDocument::getVersion, VERSION));
+            if (published != null && published > 0) {
+                log.warn("Open-source license {} already published but content differs; bump VERSION", VERSION);
+                return;
+            }
+            LocalDateTime now = LocalDateTime.now();
+            LegalDocument next = new LegalDocument();
+            next.setDocType(LegalDocument.TYPE_OPEN_SOURCE);
+            next.setTitle("开放源代码许可");
+            next.setContent(content);
+            next.setVersion(VERSION);
+            next.setPublishedAt(now);
+            next.setCreateTime(now);
+            next.setUpdateTime(now);
+            legalDocumentMapper.insert(next);
             log.info("Refreshed open-source license from {}", RESOURCE);
         } catch (Exception e) {
             log.error("Failed to load open-source license", e);

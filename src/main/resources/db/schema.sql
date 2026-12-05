@@ -172,22 +172,42 @@ CREATE TABLE IF NOT EXISTS sys_legal_document
     doc_type     VARCHAR(16)  NOT NULL UNIQUE,
     title        VARCHAR(128) NOT NULL,
     content      TEXT         NOT NULL,
-    version      INTEGER      NOT NULL DEFAULT 1,
+    version      VARCHAR(32)  NOT NULL DEFAULT '0.1.0',
     published_at TIMESTAMP,
     updated_by   BIGINT,
     create_time  TIMESTAMP,
     update_time  TIMESTAMP
 );
 
+-- Legal documents are immutable once published: every publish inserts a new
+-- (doc_type, version) row. The latest published row is the current document.
+ALTER TABLE sys_legal_document
+    ALTER COLUMN version TYPE VARCHAR(32) USING version::text;
+ALTER TABLE sys_legal_document
+    ALTER COLUMN version SET DEFAULT '0.1.0';
+ALTER TABLE sys_legal_document
+    DROP CONSTRAINT IF EXISTS sys_legal_document_doc_type_key;
+UPDATE sys_legal_document
+SET version = version || '.0.0'
+WHERE version ~ '^[0-9]+$';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_legal_document_type_version
+    ON sys_legal_document (doc_type, version);
+
 CREATE TABLE IF NOT EXISTS sys_user_consent
 (
     id           BIGINT PRIMARY KEY,
     user_id      BIGINT      NOT NULL,
     doc_type     VARCHAR(16) NOT NULL,
-    version      INTEGER     NOT NULL,
+    version      VARCHAR(32) NOT NULL,
     consented_at TIMESTAMP   NOT NULL,
     CONSTRAINT uk_sys_user_consent UNIQUE (user_id, doc_type)
 );
+
+ALTER TABLE sys_user_consent
+    ALTER COLUMN version TYPE VARCHAR(32) USING version::text;
+UPDATE sys_user_consent
+SET version = version || '.0.0'
+WHERE version ~ '^[0-9]+$';
 
 CREATE INDEX IF NOT EXISTS idx_sys_user_consent_user ON sys_user_consent (user_id);
 
@@ -271,28 +291,16 @@ CREATE INDEX IF NOT EXISTS idx_sys_team_invitation_team
     ON sys_team_invitation (team_id, status);
 
 INSERT INTO sys_legal_document (id, doc_type, title, content, version, published_at, create_time, update_time)
-VALUES (1, 'PRIVACY', '隐私政策', E'# Cognia 隐私政策\n\n**生效日期：2026-01-01**\n\n## 一、信息收集\n\n我们仅收集为您提供知识库服务所必需的信息，包括账户信息（用户名、邮箱、昵称）、登录日志（IP、浏览器标识）以及您主动上传的文档内容。\n\n## 二、信息使用\n\n上述信息用于身份认证、权限控制、服务改进与安全审计，不会用于与知识库服务无关的用途。\n\n## 三、信息存储与保护\n\n数据存储于您所在组织部署的服务器中。密码使用 BCrypt 加密，SMTP 凭据加密存储，访问令牌采用服务器端会话白名单管理。\n\n## 四、信息共享\n\n除法律法规要求或您明确授权外，我们不会向第三方共享您的个人信息。\n\n## 五、您的权利\n\n您可以访问、更正或删除您的账户信息，也可以联系管理员注销账户。\n\n## 六、政策更新\n\n本政策修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。', 1, NOW(), NOW(), NOW())
-ON CONFLICT (doc_type) DO UPDATE
-    SET content      = EXCLUDED.content,
-        version      = 2,
-        published_at = NOW(),
-        update_time  = NOW()
-    WHERE sys_legal_document.version = 1
-      AND position(E'\n' in sys_legal_document.content) = 0;
+SELECT 1, 'PRIVACY', '隐私政策（示例）', E'# Cognia 隐私政策（示例）\n\n**生效日期：2026-01-01**\n\n> 这是随程序分发的示例文本，不代表运营方最终政策。部署后请由系统管理员在控制台发布正式版本。\n\n## 一、信息收集\n\n我们仅收集为您提供知识库服务所必需的信息，包括账户信息（用户名、邮箱、昵称）、登录日志（IP、浏览器标识）以及您主动上传的文档内容。\n\n## 二、信息使用\n\n上述信息用于身份认证、权限控制、服务改进与安全审计，不会用于与知识库服务无关的用途。\n\n## 三、信息存储与保护\n\n数据存储于您所在组织部署的服务器中。密码使用 BCrypt 加密，SMTP 凭据加密存储，访问令牌采用服务器端会话白名单管理。\n\n## 四、信息共享\n\n除法律法规要求或您明确授权外，我们不会向第三方共享您的个人信息。\n\n## 五、您的权利\n\n您可以访问、更正或删除您的账户信息，也可以联系管理员注销账户。\n\n## 六、政策更新\n\n本政策修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。', '0.1.0', NOW(), NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM sys_legal_document WHERE doc_type = 'PRIVACY');
 
 INSERT INTO sys_legal_document (id, doc_type, title, content, version, published_at, create_time, update_time)
-VALUES (2, 'TERMS', '用户协议', E'# Cognia 用户协议\n\n**生效日期：2026-01-01**\n\n## 一、服务说明\n\nCognia 为企业提供知识库管理、检索与智能问答能力。您应在组织授权的范围内使用本服务。\n\n## 二、账户与安全\n\n您应妥善保管账户密码，不得将账户转借他人。因您保管不当造成的损失由您自行承担。\n\n## 三、使用规范\n\n您不得上传违法、侵权或危害系统安全的内容，不得利用本服务从事任何违反法律法规的活动。\n\n## 四、内容与知识产权\n\n您上传的文档归您或原权利人所有。您应确保拥有合法授权。\n\n## 五、服务变更与终止\n\n我们可能根据业务需要调整或终止部分功能，重大变更将提前通知。\n\n## 六、协议更新\n\n本协议修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。', 1, NOW(), NOW(), NOW())
-ON CONFLICT (doc_type) DO UPDATE
-    SET content      = EXCLUDED.content,
-        version      = 2,
-        published_at = NOW(),
-        update_time  = NOW()
-    WHERE sys_legal_document.version = 1
-      AND position(E'\n' in sys_legal_document.content) = 0;
+SELECT 2, 'TERMS', '用户协议（示例）', E'# Cognia 用户协议（示例）\n\n**生效日期：2026-01-01**\n\n> 这是随程序分发的示例文本，不代表运营方最终协议。部署后请由系统管理员在控制台发布正式版本。\n\n## 一、服务说明\n\nCognia 为企业提供知识库管理、检索与智能问答能力。您应在组织授权的范围内使用本服务。\n\n## 二、账户与安全\n\n您应妥善保管账户密码，不得将账户转借他人。因您保管不当造成的损失由您自行承担。\n\n## 三、使用规范\n\n您不得上传违法、侵权或危害系统安全的内容，不得利用本服务从事任何违反法律法规的活动。\n\n## 四、内容与知识产权\n\n您上传的文档归您或原权利人所有。您应确保拥有合法授权。\n\n## 五、服务变更与终止\n\n我们可能根据业务需要调整或终止部分功能，重大变更将提前通知。\n\n## 六、协议更新\n\n本协议修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。', '0.1.0', NOW(), NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM sys_legal_document WHERE doc_type = 'TERMS');
 
 INSERT INTO sys_legal_document (id, doc_type, title, content, version, published_at, create_time, update_time)
-VALUES (3, 'OPEN_SOURCE', '开放源代码许可', '', 2, NOW(), NOW(), NOW())
-ON CONFLICT (doc_type) DO NOTHING;
+SELECT 3, 'OPEN_SOURCE', '开放源代码许可', '', '0.1.0', NOW(), NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM sys_legal_document WHERE doc_type = 'OPEN_SOURCE');
 
 -- ---------------------------------------------------------------------------
 -- Configurable HTML mail templates. Content is an HTML fragment; the server

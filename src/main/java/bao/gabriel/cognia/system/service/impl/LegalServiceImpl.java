@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -35,6 +36,9 @@ import java.util.stream.Collectors;
 public class LegalServiceImpl implements LegalService {
 
     private static final String PLACEHOLDER_CONTENT = "该文档尚未配置，请联系平台管理员。";
+    private static final String SAMPLE_VERSION = "0.1.0";
+    private static final Pattern SEMVER = Pattern.compile(
+            "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$");
 
     private final LegalDocumentMapper documentMapper;
     private final UserConsentMapper consentMapper;
@@ -49,7 +53,7 @@ public class LegalServiceImpl implements LegalService {
     public ConsentStatusResponse getConsentStatus(Long userId) {
         List<LegalDocument> documents = ensureDocuments();
         List<LegalDocument> requiredDocuments = consentDocuments(documents);
-        Map<String, Integer> consents = consentMapper.selectList(
+        Map<String, String> consents = consentMapper.selectList(
                         new LambdaQueryWrapper<UserConsent>().eq(UserConsent::getUserId, userId))
                 .stream()
                 .collect(Collectors.toMap(UserConsent::getDocType, UserConsent::getVersion,
@@ -57,8 +61,8 @@ public class LegalServiceImpl implements LegalService {
 
         boolean requiresConsent = requiredDocuments.stream()
                 .anyMatch(document -> {
-                    Integer accepted = consents.get(document.getDocType());
-                    return accepted == null || accepted < document.getVersion();
+                    String accepted = consents.get(document.getDocType());
+                    return !Objects.equals(accepted, document.getVersion());
                 });
 
         return new ConsentStatusResponse(
@@ -100,19 +104,29 @@ public class LegalServiceImpl implements LegalService {
         if (LegalDocument.TYPE_OPEN_SOURCE.equals(normalizedType)) {
             throw BusinessException.forbidden("开放源代码许可随程序分发，不支持在线编辑或修订");
         }
-        LegalDocument document = ensureDocument(normalizedType);
-        boolean contentChanged = !Objects.equals(document.getContent(), request.content());
+        String version = request.version().trim();
+        if (!SEMVER.matcher(version).matches()) {
+            throw BusinessException.badRequest("版本号必须符合语义化版本规范，例如 1.0.0");
+        }
+        Long existing = documentMapper.selectCount(new LambdaQueryWrapper<LegalDocument>()
+                .eq(LegalDocument::getDocType, normalizedType)
+                .eq(LegalDocument::getVersion, version));
+        if (existing != null && existing > 0) {
+            throw BusinessException.conflict("版本 " + version + " 已发布，不能覆盖已发布的法律文本");
+        }
 
+        LocalDateTime now = LocalDateTime.now();
+        LegalDocument document = new LegalDocument();
+        document.setDocType(normalizedType);
         document.setTitle(request.title().trim());
         document.setContent(request.content());
+        document.setVersion(version);
+        document.setPublishedAt(now);
         document.setUpdatedBy(operatorId);
-        document.setUpdateTime(LocalDateTime.now());
-        if (contentChanged) {
-            document.setVersion(document.getVersion() == null ? 2 : document.getVersion() + 1);
-            document.setPublishedAt(LocalDateTime.now());
-            log.info("Published {} v{}", normalizedType, document.getVersion());
-        }
-        documentMapper.updateById(document);
+        document.setCreateTime(now);
+        document.setUpdateTime(now);
+        documentMapper.insert(document);
+        log.info("Published {} v{} by user {}", normalizedType, version, operatorId);
         return toResponse(document);
     }
 
@@ -160,6 +174,8 @@ public class LegalServiceImpl implements LegalService {
     private LegalDocument ensureDocument(String type) {
         LegalDocument document = documentMapper.selectOne(new LambdaQueryWrapper<LegalDocument>()
                 .eq(LegalDocument::getDocType, type)
+                .orderByDesc(LegalDocument::getPublishedAt)
+                .orderByDesc(LegalDocument::getId)
                 .last("LIMIT 1"));
         if (document != null) {
             return document;
@@ -167,12 +183,12 @@ public class LegalServiceImpl implements LegalService {
         document = new LegalDocument();
         document.setDocType(type);
         document.setTitle(switch (type) {
-            case LegalDocument.TYPE_PRIVACY -> "隐私政策";
-            case LegalDocument.TYPE_TERMS -> "用户协议";
+            case LegalDocument.TYPE_PRIVACY -> "隐私政策（示例）";
+            case LegalDocument.TYPE_TERMS -> "用户协议（示例）";
             default -> "开放源代码许可";
         });
         document.setContent(PLACEHOLDER_CONTENT);
-        document.setVersion(1);
+        document.setVersion(SAMPLE_VERSION);
         document.setPublishedAt(LocalDateTime.now());
         document.setCreateTime(LocalDateTime.now());
         document.setUpdateTime(LocalDateTime.now());
@@ -199,7 +215,7 @@ public class LegalServiceImpl implements LegalService {
                 document.getDocType(),
                 document.getTitle(),
                 document.getContent(),
-                document.getVersion() == null ? 1 : document.getVersion(),
+                document.getVersion() == null ? SAMPLE_VERSION : document.getVersion(),
                 settingService.formatDateTime(document.getPublishedAt()),
                 settingService.formatDateTime(document.getUpdateTime())
         );

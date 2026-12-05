@@ -13,7 +13,7 @@ export const legalApi = {
   consentStatus(): Promise<ConsentStatus> {
     return http.get<ConsentStatus>('/legal/consent')
   },
-  submitConsent(privacyVersion: number, termsVersion: number): Promise<ConsentStatus> {
+  submitConsent(privacyVersion: string, termsVersion: string): Promise<ConsentStatus> {
     return http.post<ConsentStatus>('/legal/consent', { privacyVersion, termsVersion })
   },
   publish(type: LegalDocType, payload: UpdateLegalDocumentPayload): Promise<LegalDocument> {

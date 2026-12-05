@@ -9,8 +9,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * Versioned privacy policy / terms of service. A content change increments
- * {@link #version}, invalidating all previous consents.
+ * Published privacy policy / terms of service. Rows are immutable once
+ * published; administrators publish a new semantic version instead of editing
+ * an existing one.
  */
 @Data
 @NoArgsConstructor
@@ -30,7 +31,7 @@ public class LegalDocument {
 
     private String content;
 
-    private Integer version;
+    private String version;
 
     private LocalDateTime publishedAt;
 

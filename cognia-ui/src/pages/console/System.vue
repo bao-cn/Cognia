@@ -628,7 +628,7 @@
             <AlertDescription class="flex items-start gap-2">
               <IconAlertTriangle class="mt-0.5 size-4 shrink-0" />
               <span>
-                隐私政策与用户协议保存内容后会自动发布新版本，所有用户需要重新阅读并同意；开放源代码许可随程序版本分发，仅可查看，不可编辑或修订。
+                法律文本由系统管理员维护：每次发布都会生成一个不可修改的新版本，所有用户需要重新阅读并同意。版本号使用语义化版本（例如 1.0.0），已发布的版本不能覆盖。开放源代码许可随程序分发，仅可查看。
               </span>
             </AlertDescription>
           </Alert>
@@ -641,7 +641,7 @@
             <header class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
               <div class="flex items-center gap-2">
                 <h2 class="text-sm font-semibold">{{ legalDocs[type].title || type }}</h2>
-                <Badge variant="outline">v{{ legalDocs[type].version }}</Badge>
+                <Badge v-if="type !== 'OPEN_SOURCE'" variant="outline">v{{ legalDocs[type].publishedVersion }}</Badge>
                 <Badge v-if="type === 'OPEN_SOURCE'" variant="secondary">随程序分发</Badge>
               </div>
               <span class="text-xs text-muted-foreground">
@@ -657,9 +657,21 @@
               </div>
             </div>
             <div v-else class="flex flex-col gap-3 p-4">
-              <div class="grid gap-2">
-                <Label :for="`legal-title-${type}`">文档标题</Label>
-                <Input :id="`legal-title-${type}`" v-model="legalDocs[type].title" />
+              <div class="grid gap-4 md:grid-cols-[1fr_180px]">
+                <div class="grid gap-2">
+                  <Label :for="`legal-title-${type}`">文档标题</Label>
+                  <Input :id="`legal-title-${type}`" v-model="legalDocs[type].title" />
+                </div>
+                <div class="grid gap-2">
+                  <Label :for="`legal-version-${type}`">发布版本号</Label>
+                  <Input
+                    :id="`legal-version-${type}`"
+                    v-model="legalDocs[type].version"
+                    placeholder="1.0.0"
+                    class="font-mono"
+                  />
+                  <p class="text-xs text-muted-foreground">语义化版本，发布后不可修改</p>
+                </div>
               </div>
               <div class="grid gap-2">
                 <div class="flex items-center justify-between gap-2">
@@ -685,7 +697,7 @@
                   @click="askPublish(type)"
                 >
                   <Spinner v-if="legalSaving && publishTarget === type" class="mr-2" />
-                  保存并发布修订
+                  发布新版本
                 </Button>
               </div>
             </div>
@@ -700,8 +712,8 @@
         <DialogHeader>
           <DialogTitle>发布法律条款修订</DialogTitle>
           <DialogDescription>
-            即将发布《{{ publishTargetDoc?.title }}》。所有在线用户（包括您）都需要重新同意，
-            不同意的用户将被退出登录。是否继续？
+            即将发布《{{ publishTargetDoc?.title }}》v{{ publishTargetDoc?.version }}。该版本发布后不可修改，
+            所有在线用户（包括您）都需要重新同意，不同意的用户将被退出登录。是否继续？
           </DialogDescription>
         </DialogHeader>
         <Alert v-if="publishError" variant="destructive">
@@ -722,7 +734,7 @@
         <DialogHeader>
           <DialogTitle>{{ previewTargetDoc?.title || '文档预览' }}</DialogTitle>
           <DialogDescription>
-            当前版本 v{{ previewTargetDoc?.version }} · Markdown 渲染预览，仅用于查看，不会发布。
+            当前已发布 v{{ previewTargetDoc?.publishedVersion }} · 草稿内容 Markdown 预览，仅用于查看，不会发布。
           </DialogDescription>
         </DialogHeader>
         <div class="max-h-[60vh] overflow-y-auto rounded-lg border bg-background p-4 text-sm">
@@ -955,13 +967,20 @@ const legalTypes: LegalDocType[] = ['PRIVACY', 'TERMS', 'OPEN_SOURCE']
 const legalDocs = reactive<Record<LegalDocType, {
   title: string
   content: string
-  version: number
+  publishedVersion: string
+  version: string
   updatedAt?: string
 }>>({
-  PRIVACY: { title: '隐私政策', content: '', version: 1 },
-  TERMS: { title: '用户协议', content: '', version: 1 },
-  OPEN_SOURCE: { title: '开放源代码许可', content: '', version: 1 },
+  PRIVACY: { title: '隐私政策（示例）', content: '', publishedVersion: '0.0.0', version: '0.1.0' },
+  TERMS: { title: '用户协议（示例）', content: '', publishedVersion: '0.0.0', version: '0.1.0' },
+  OPEN_SOURCE: { title: '开放源代码许可', content: '', publishedVersion: '0.0.0', version: '0.1.0' },
 })
+
+function nextPatchVersion(version: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version)
+  if (!match) return '1.0.0'
+  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}`
+}
 
 const timezoneOptions = computed(() => {
   const presets = [
@@ -1321,13 +1340,12 @@ async function loadAll(): Promise<void> {
     }
 
     for (const document of documents) {
-      if (document.type === 'PRIVACY' || document.type === 'TERMS') {
-        legalDocs[document.type] = {
-          title: document.title,
-          content: document.content,
-          version: document.version,
-          updatedAt: document.updatedAt,
-        }
+      legalDocs[document.type] = {
+        title: document.title,
+        content: document.content,
+        publishedVersion: document.version,
+        version: document.type === 'OPEN_SOURCE' ? '' : nextPatchVersion(document.version),
+        updatedAt: document.updatedAt,
       }
     }
     testRecipient.value = testRecipient.value || userStore.profile?.email || ''
@@ -1409,8 +1427,12 @@ async function confirmPublish(): Promise<void> {
   if (!publishTarget.value) return
   const target = publishTarget.value
   const document = legalDocs[target]
-  if (!document.title.trim() || !document.content.trim()) {
-    publishError.value = '文档标题和内容不能为空'
+  if (!document.title.trim() || !document.content.trim() || !document.version.trim()) {
+    publishError.value = '文档标题、版本号和内容不能为空'
+    return
+  }
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(document.version.trim())) {
+    publishError.value = '版本号必须符合语义化版本规范，例如 1.0.0'
     return
   }
   legalSaving.value = true
@@ -1418,12 +1440,14 @@ async function confirmPublish(): Promise<void> {
   try {
     const updated = await legalApi.publish(target, {
       title: document.title.trim(),
+      version: document.version.trim(),
       content: document.content,
     })
     legalDocs[target] = {
       title: updated.title,
       content: updated.content,
-      version: updated.version,
+      publishedVersion: updated.version,
+      version: nextPatchVersion(updated.version),
       updatedAt: updated.updatedAt,
     }
     publishDialogOpen.value = false

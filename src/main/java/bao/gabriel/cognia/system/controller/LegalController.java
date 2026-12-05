@@ -43,8 +43,8 @@ public class LegalController {
     }
 
     /**
-     * Publishing is explicit: content changes bump the version and force every
-     * user to accept the documents again on their next visit.
+     * Publishing is explicit and immutable: each call inserts a new semantic
+     * version. Existing published versions are never modified.
      */
     @PutMapping("/{type}")
     @PreAuthorize("hasAuthority('settings:update')")

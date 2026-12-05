@@ -31,7 +31,7 @@ export const useLegalStore = defineStore('legal', {
       if (!this.status) return false
       const accepted = this.status.consents
       if (!accepted || Object.keys(accepted).length === 0) return false
-      return this.documents.some(document => (accepted[document.type] ?? 0) < document.version)
+      return this.documents.some(document => accepted[document.type] !== document.version)
     },
   },
 
