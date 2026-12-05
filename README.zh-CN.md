@@ -201,6 +201,7 @@ Cognia 的环境变量只负责启动引导。对象存储、模型供应商、�
 | `REDIS_HOST`、`REDIS_PORT` | Redis 连接 |
 | `JWT_SECRET` | JWT 签名密钥，至少 32 字节 |
 | `SETTINGS_SECRET` | 数据库密钥加密主密钥；变更后旧密钥无法解密 |
+| `APP_ENV` | `development`（默认）或 `production`；生产环境会隐藏本地回调提示 |
 | `ADMIN_USERNAME`、`ADMIN_PASSWORD`、`ADMIN_EMAIL` | 初始管理员 |
 | `CORS_ALLOWED_ORIGINS` | 允许直接访问 API 的前端来源 |
 | `OLLAMA_BASE_URL` | 可选，本地或外部 Ollama 地址 |

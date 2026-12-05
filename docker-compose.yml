@@ -91,6 +91,7 @@ services:
       REDIS_DATABASE: 0
       JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-please-32-bytes}
       SETTINGS_SECRET: ${SETTINGS_SECRET:-dev-only-settings-secret-change-me-32-chars}
+      APP_ENV: ${APP_ENV:-development}
       APP_TIME_ZONE: Asia/Shanghai
       MAIL_EXPOSE_CODE: "false"
       INIT_DATA_ENABLED: "true"

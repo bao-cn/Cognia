@@ -202,6 +202,7 @@ Cognia works out of the box with environment variables only for bootstrap. Objec
 | `REDIS_HOST`, `REDIS_PORT` | Redis connection |
 | `JWT_SECRET` | JWT signing key; at least 32 bytes |
 | `SETTINGS_SECRET` | Master key for encrypted database secrets; changing it makes existing secrets unreadable |
+| `APP_ENV` | `development` (default) or `production`; production hides local callback hints |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL` | Initial administrator |
 | `CORS_ALLOWED_ORIGINS` | Browser origins allowed to call the API directly |
 | `OLLAMA_BASE_URL` | Optional local or external Ollama endpoint |
