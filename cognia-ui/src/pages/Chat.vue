@@ -529,6 +529,7 @@
         v-if="outlineRounds.length > 0"
         :rounds="outlineRounds"
         :active-id="activeRoundId"
+        :busy-id="busy ? activeRoundId : undefined"
         class="absolute top-24 right-2 z-30 hidden xl:block"
         @jump="jumpToRound"
       />

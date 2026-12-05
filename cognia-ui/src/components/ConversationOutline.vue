@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 interface OutlineRound {
   id: string
@@ -11,109 +11,165 @@ interface OutlineRound {
 const props = defineProps<{
   rounds: OutlineRound[]
   activeId?: string
+  busyId?: string
 }>()
 
 const emit = defineEmits<{ jump: [id: string] }>()
 
-const hoveredId = ref<string | null>(null)
-const previewId = ref<string | null>(null)
-const tooltip = ref({ top: 0, left: 0 })
-let enterTimer: ReturnType<typeof setTimeout> | undefined
+const TURN_SPACING = 10
+const FADE = 24
+
+const scroller = ref<HTMLElement | null>(null)
+const nav = ref<HTMLElement | null>(null)
+const preview = ref<{ id: string, top: number, left: number } | null>(null)
+const pointerInside = ref(false)
+const fadeTop = ref(false)
+const fadeBottom = ref(false)
 let leaveTimer: ReturnType<typeof setTimeout> | undefined
+let resizeObserver: ResizeObserver | undefined
 
-const BASE = 18
-const HOVER = 96
-const NEIGHBOR = 74
+const activeIndex = computed(() => props.rounds.findIndex(round => round.id === props.activeId))
+const previewRound = computed(() => props.rounds.find(round => round.id === preview.value?.id))
 
-const hoveredIndex = computed(() => props.rounds.findIndex(item => item.id === hoveredId.value))
-const previewRound = computed(() => props.rounds.find(item => item.id === previewId.value))
+function plainText(value: string, max: number) {
+  return value
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^[#>*+\-\d.\s]+/gm, ' ')
+    .replace(/[*_~#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+}
 
-function enter(round: OutlineRound, event: MouseEvent | FocusEvent) {
-  if (enterTimer)
-    clearTimeout(enterTimer)
+const scrollerClass = computed(() => ({
+  'outline-fade-top': fadeTop.value,
+  'outline-fade-bottom': fadeBottom.value,
+}))
+
+function updateFades() {
+  const el = scroller.value
+  if (!el)
+    return
+  fadeTop.value = el.scrollTop > 1
+  fadeBottom.value = el.scrollTop < el.scrollHeight - el.clientHeight - 1
+}
+
+function centerActive(force = false) {
+  const el = scroller.value
+  if (!el || activeIndex.value < 0 || (pointerInside.value && !force))
+    return
+  const mark = el.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(props.activeId ?? '')}"]`)
+  if (!mark)
+    return
+  const top = mark.offsetTop + mark.offsetHeight / 2
+  const height = el.clientHeight
+  const padding = Math.min(FADE + 20, height / 3)
+  if (top >= el.scrollTop + padding && top <= el.scrollTop + height - padding)
+    return
+  el.scrollTo({ top: Math.max(0, top - height / 2), behavior: 'smooth' })
+}
+
+function previewFor(round: OutlineRound, event: MouseEvent | FocusEvent) {
   if (leaveTimer)
     clearTimeout(leaveTimer)
   const target = event.currentTarget as HTMLElement
-  enterTimer = setTimeout(() => {
-    const rect = target.getBoundingClientRect()
-    tooltip.value = { top: rect.top + rect.height / 2, left: rect.left - 10 }
-    hoveredId.value = round.id
-    previewId.value = round.id
-  }, 40)
+  const rect = target.getBoundingClientRect()
+  const railRect = nav.value?.getBoundingClientRect()
+  preview.value = {
+    id: round.id,
+    top: Math.min(window.innerHeight - 76, Math.max(76, rect.top + rect.height / 2)),
+    left: (railRect?.left ?? rect.left) - 10,
+  }
 }
 
-function leave() {
-  if (enterTimer)
-    clearTimeout(enterTimer)
+function hidePreview() {
   if (leaveTimer)
     clearTimeout(leaveTimer)
   leaveTimer = setTimeout(() => {
-    hoveredId.value = null
-    previewId.value = null
-  }, 120)
-}
-
-function clearPreview() {
-  previewId.value = null
-}
-
-function barWidth(index: number) {
-  if (hoveredIndex.value < 0)
-    return `${BASE}px`
-  if (index === hoveredIndex.value)
-    return `${HOVER}px`
-  const distance = Math.abs(index - hoveredIndex.value)
-  const falloff = Math.exp(-(distance * distance) / (2 * 1.45 * 1.45))
-  return `${Math.round(BASE + (NEIGHBOR - BASE) * falloff)}px`
-}
-
-function barTone(index: number) {
-  if (index === hoveredIndex.value)
-    return 'bg-primary shadow-[0_0_16px_-4px_var(--primary)]'
-  if (props.rounds[index]?.id === props.activeId)
-    return 'bg-primary/65'
-  return 'bg-muted-foreground/35 group-hover:bg-muted-foreground/50'
+    preview.value = null
+  }, 90)
 }
 
 function jump(round: OutlineRound) {
-  previewId.value = null
+  preview.value = null
   emit('jump', round.id)
 }
 
+function onKeydown(event: KeyboardEvent, index: number) {
+  const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (!direction)
+    return
+  event.preventDefault()
+  const next = props.rounds[index + direction]
+  const el = next
+    ? scroller.value?.querySelector<HTMLElement>(`[data-outline-id="${CSS.escape(next.id)}"]`)
+    : null
+  el?.focus()
+  el?.scrollIntoView({ block: 'nearest' })
+}
+
+onMounted(() => {
+  updateFades()
+  resizeObserver = new ResizeObserver(updateFades)
+  if (scroller.value)
+    resizeObserver.observe(scroller.value)
+  void nextTick(centerActive)
+})
+
 onBeforeUnmount(() => {
-  if (enterTimer)
-    clearTimeout(enterTimer)
   if (leaveTimer)
     clearTimeout(leaveTimer)
+  resizeObserver?.disconnect()
 })
+
+watch(() => props.activeId, () => void nextTick(centerActive))
+watch(() => props.rounds.length, () => void nextTick(() => {
+  updateFades()
+  centerActive()
+}))
 </script>
 
 <template>
-  <nav class="w-28 select-none" aria-label="对话大纲" @mouseleave="leave">
-    <div class="flex max-h-[58vh] flex-col gap-2 overflow-y-auto py-2 pr-2 scrollbar-thin" @scroll="clearPreview">
-      <div
-        v-for="round in rounds"
-        :key="round.id"
-        class="group flex items-center justify-end gap-2"
-      >
-        
+  <nav
+    v-if="rounds.length > 1"
+    ref="nav"
+    class="relative w-7 select-none"
+    aria-label="对话轮次导航"
+    @pointerenter="pointerInside = true"
+    @pointerleave="pointerInside = false; hidePreview()"
+  >
+    <div
+      ref="scroller"
+      class="outline-scroll max-h-[min(420px,58vh)] overflow-y-auto py-1.5 scrollbar-none"
+      :class="scrollerClass"
+      @scroll="updateFades(); preview = null"
+    >
+      <div class="relative" :style="{ height: `${rounds.length * TURN_SPACING}px` }">
         <button
+          v-for="(round, index) in rounds"
+          :key="round.id"
           type="button"
-          class="flex h-1.5 items-center justify-end rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          class="outline-mark absolute right-0 left-0 h-2.5 rounded-sm outline-none"
+          :class="{
+            'outline-mark-active': round.id === activeId,
+            'outline-mark-preview': round.id !== activeId && round.id === preview?.id,
+            'outline-mark-busy': round.id === busyId,
+          }"
+          :style="{ top: `${index * TURN_SPACING}px` }"
+          :data-outline-id="round.id"
           :aria-label="`第 ${round.index + 1} 轮对话`"
           :aria-current="round.id === activeId ? 'true' : undefined"
-          @mouseenter="enter(round, $event)"
-          @focus="enter(round, $event)"
-          @mouseleave="leave"
-          @blur="leave"
+          :aria-busy="round.id === busyId ? 'true' : undefined"
+          @mouseenter="previewFor(round, $event)"
+          @focus="previewFor(round, $event); pointerInside = true"
+          @mouseleave="hidePreview"
+          @blur="hidePreview(); pointerInside = false"
           @click="jump(round)"
-        >
-          <span
-            class="block h-1 rounded-full transition-[width,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-            :class="barTone(round.index)"
-            :style="{ width: barWidth(round.index) }"
-          />
-        </button>
+          @keydown="onKeydown($event, index)"
+        />
       </div>
     </div>
 
@@ -121,18 +177,19 @@ onBeforeUnmount(() => {
       <Transition name="outline-pop">
         <div
           v-if="previewRound"
-          class="pointer-events-none fixed z-[80] w-64 -translate-x-full -translate-y-1/2 rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl"
-          :style="{ top: `${tooltip.top}px`, left: `${tooltip.left}px` }"
+          role="tooltip"
+          class="pointer-events-none fixed z-[80] w-72 -translate-x-full -translate-y-1/2 rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl"
+          :style="{ top: `${preview?.top ?? 0}px`, left: `${preview?.left ?? 0}px` }"
         >
           <div class="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
             <span>第 {{ previewRound.index + 1 }} 轮</span>
             <span v-if="previewRound.id === activeId">当前</span>
           </div>
-          <p class="line-clamp-3 text-xs font-medium leading-5">
-            {{ previewRound.user }}
+          <p class="line-clamp-1 text-xs font-medium leading-5">
+            {{ plainText(previewRound.user, 120) }}
           </p>
-          <p v-if="previewRound.assistant" class="mt-1 line-clamp-4 text-xs leading-5 text-muted-foreground">
-            {{ previewRound.assistant }}
+          <p v-if="previewRound.assistant" class="mt-1 line-clamp-3 text-xs leading-5 text-muted-foreground">
+            {{ plainText(previewRound.assistant, 240) }}
           </p>
         </div>
       </Transition>
@@ -141,13 +198,109 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.outline-scroll {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.outline-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.outline-fade-top {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24px, #000 100%);
+}
+
+.outline-fade-bottom {
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);
+}
+
+.outline-fade-top.outline-fade-bottom {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 24px,
+    #000 calc(100% - 24px),
+    transparent 100%
+  );
+}
+
+.outline-mark::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 20px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--muted-foreground);
+  opacity: 0.3;
+  content: '';
+  transform: translateY(-50%) scaleX(0.6);
+  transform-origin: left center;
+  transition: transform 140ms ease, opacity 140ms ease, background-color 140ms ease;
+}
+
+.outline-mark-preview::before {
+  opacity: 0.55;
+  transform: translateY(-50%) scaleX(0.9);
+}
+
+.outline-mark-active::before {
+  background: var(--primary);
+  opacity: 1;
+  box-shadow: 0 0 14px -4px var(--primary);
+  transform: translateY(-50%) scaleX(1);
+}
+
+.outline-mark-busy::before {
+  animation: outline-pulse 1s ease-in-out infinite;
+}
+
+.outline-mark:focus-visible::before {
+  background: var(--ring);
+  opacity: 1;
+  transform: translateY(-50%) scaleX(1);
+}
+
+.outline-mark:focus-visible::after {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 20px;
+  border-radius: 4px;
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+  content: '';
+}
+
+@keyframes outline-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.3;
+  }
+}
+
 .outline-pop-enter-active,
 .outline-pop-leave-active {
-  transition: opacity 140ms ease, transform 140ms ease;
+  transition: opacity 120ms ease, transform 120ms ease;
 }
+
 .outline-pop-enter-from,
 .outline-pop-leave-to {
   opacity: 0;
   transform: translate(-100%, -50%) translateX(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outline-mark::before,
+  .outline-mark-busy::before,
+  .outline-pop-enter-active,
+  .outline-pop-leave-active {
+    animation: none;
+    transition: none;
+  }
 }
 </style>
