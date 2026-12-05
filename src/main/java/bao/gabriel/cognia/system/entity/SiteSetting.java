@@ -64,6 +64,9 @@ public class SiteSetting {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String turnstileSecretKey;
 
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String turnstileRegion;
+
     private Boolean smtpEnabled;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String smtpHost;

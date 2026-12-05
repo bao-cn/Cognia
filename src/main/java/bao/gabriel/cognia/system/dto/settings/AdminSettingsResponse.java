@@ -26,6 +26,7 @@ public record AdminSettingsResponse(
         boolean appleLoginEnabled,
         boolean googleLoginEnabled,
         String turnstileSiteKey,
+        String turnstileRegion,
         boolean turnstileSecretKeyConfigured,
         boolean smtpEnabled,
         String smtpHost,

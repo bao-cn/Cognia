@@ -295,6 +295,21 @@
                 />
               </div>
               <div class="grid gap-2">
+                <Label for="turnstile-region">Widget 区域</Label>
+                <Select v-model="form.turnstileRegion">
+                  <SelectTrigger id="turnstile-region" class="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="global">Global（默认）</SelectItem>
+                    <SelectItem value="china">China（中国大陆）</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p class="text-xs text-muted-foreground">
+                  Widget 创建后不可更改区域；China 区域使用 cloudflare-cn.com 端点，需要 Turnstile Enterprise。
+                </p>
+              </div>
+              <div class="grid gap-2">
                 <Label for="turnstile-secret-key">密钥 Secret Key</Label>
                 <Input
                   id="turnstile-secret-key"
@@ -908,6 +923,7 @@ interface SiteSettingsForm {
   registrationEmailWhitelistEnabled: boolean
   registrationEmailWhitelist: string[]
   turnstileSiteKey: string
+  turnstileRegion: 'global' | 'china'
   turnstileSecretKey: string
   clearTurnstileSecretKey: boolean
   smtpEnabled: boolean
@@ -942,6 +958,7 @@ const form = reactive<SiteSettingsForm>({
   registrationEmailWhitelistEnabled: false,
   registrationEmailWhitelist: [],
   turnstileSiteKey: '',
+  turnstileRegion: 'global',
   turnstileSecretKey: '',
   clearTurnstileSecretKey: false,
   smtpEnabled: false,
@@ -1137,6 +1154,7 @@ function applySettings(settings: AdminSiteSettings): void {
   form.registrationEmailWhitelistEnabled = settings.registrationEmailWhitelistEnabled
   form.registrationEmailWhitelist = [...(settings.registrationEmailWhitelist ?? [])]
   form.turnstileSiteKey = settings.turnstileSiteKey ?? ''
+  form.turnstileRegion = settings.turnstileRegion ?? 'global'
   form.turnstileSecretKey = ''
   form.clearTurnstileSecretKey = false
   form.smtpEnabled = settings.smtpEnabled
@@ -1176,6 +1194,7 @@ function buildPayload(): UpdateSiteSettingsPayload {
     registrationEmailWhitelistEnabled: form.registrationEmailWhitelistEnabled,
     registrationEmailWhitelist: form.registrationEmailWhitelist,
     turnstileSiteKey: form.turnstileSiteKey.trim(),
+    turnstileRegion: form.turnstileRegion,
     turnstileSecretKey: form.turnstileSecretKey || undefined,
     clearTurnstileSecretKey: form.clearTurnstileSecretKey,
     smtpEnabled: form.smtpEnabled,

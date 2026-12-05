@@ -179,6 +179,7 @@ export interface PublicSiteSettings {
   emailCodeLoginEnabled: boolean
   turnstileConfigured: boolean
   turnstileSiteKey?: string
+  turnstileRegion?: 'global' | 'china'
   teamCreationLimit: number
   teamJoinLimit: number
 }
@@ -201,6 +202,7 @@ export interface AdminSiteSettings {
   registrationEmailWhitelistEnabled: boolean
   registrationEmailWhitelist: string[]
   turnstileSiteKey?: string
+  turnstileRegion?: 'global' | 'china'
   turnstileSecretKeyConfigured: boolean
   smtpEnabled: boolean
   smtpHost?: string
@@ -236,6 +238,7 @@ export interface UpdateSiteSettingsPayload {
   registrationEmailWhitelistEnabled?: boolean
   registrationEmailWhitelist?: string[]
   turnstileSiteKey?: string
+  turnstileRegion?: 'global' | 'china'
   turnstileSecretKey?: string
   clearTurnstileSecretKey?: boolean
   smtpEnabled?: boolean

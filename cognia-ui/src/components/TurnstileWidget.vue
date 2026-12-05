@@ -6,10 +6,12 @@ const props = withDefaults(defineProps<{
   theme?: 'auto' | 'light' | 'dark'
   language?: string
   action?: string
+  region?: 'global' | 'china'
 }>(), {
   theme: 'auto',
   language: 'zh-cn',
   action: 'register',
+  region: 'global',
 })
 
 const emit = defineEmits<{
@@ -52,7 +54,9 @@ function loadScript(): Promise<void> {
     }
     const script = document.createElement('script')
     // https://developers.cloudflare.com/turnstile/get-started/turnstile-in-china/
-    script.src = 'https://challenges.cloudflare-cn.com/turnstile/v0/api.js?render=explicit'
+    script.src = props.region === 'china'
+      ? 'https://challenges.cloudflare-cn.com/turnstile/v0/api.js?render=explicit'
+      : 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
     script.async = true
     script.defer = true
     script.dataset.cogniaTurnstile = 'true'

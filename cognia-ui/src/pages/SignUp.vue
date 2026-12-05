@@ -427,6 +427,7 @@ onMounted(async () => {
                     <TurnstileWidget
                       ref="turnstileRef"
                       :site-key="siteStore.turnstileSiteKey"
+                      :region="siteStore.turnstileRegion"
                       @verified="handleTurnstileVerified"
                       @expired="handleTurnstileExpired"
                       @error="handleTurnstileError"

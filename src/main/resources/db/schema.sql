@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS sys_site_setting
     google_login_enabled             BOOLEAN      NOT NULL DEFAULT FALSE,
     turnstile_site_key               VARCHAR(255),
     turnstile_secret_key             VARCHAR(1024),
+    turnstile_region                 VARCHAR(16)  NOT NULL DEFAULT 'global',
     smtp_enabled                     BOOLEAN      NOT NULL DEFAULT FALSE,
     smtp_host                        VARCHAR(255),
     smtp_port                        INTEGER               DEFAULT 587,
@@ -134,6 +135,7 @@ CREATE TABLE IF NOT EXISTS sys_site_setting
 -- Existing installations predate the Turnstile / captcha / whitelist columns.
 ALTER TABLE sys_site_setting ADD COLUMN IF NOT EXISTS turnstile_site_key VARCHAR(255);
 ALTER TABLE sys_site_setting ADD COLUMN IF NOT EXISTS turnstile_secret_key VARCHAR(1024);
+ALTER TABLE sys_site_setting ADD COLUMN IF NOT EXISTS turnstile_region VARCHAR(16) NOT NULL DEFAULT 'global';
 ALTER TABLE sys_site_setting ADD COLUMN IF NOT EXISTS login_captcha_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE sys_site_setting ADD COLUMN IF NOT EXISTS registration_email_whitelist_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE sys_site_setting ADD COLUMN IF NOT EXISTS registration_email_whitelist VARCHAR(2000);
@@ -158,7 +160,7 @@ VALUES (1, '/logo.png', 'Cognia', 'Cognia 开源的企业知识库平台',
         'Cognia,企业知识库,AI 搜索,知识管理',
         ' - Cognia 开源的企业知识库平台', 'zhCn', 'Asia/Shanghai',
         'pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,html,csv',
-        TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, 587, FALSE, TRUE, TRUE, NOW(), NOW())
+        TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, 587, FALSE, TRUE, TRUE, NOW(), NOW())
 ON CONFLICT (id) DO NOTHING;
 
 -- ---------------------------------------------------------------------------

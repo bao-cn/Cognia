@@ -385,6 +385,7 @@ async function handleSubmit(): Promise<void> {
               <TurnstileWidget
                 ref="turnstileRef"
                 :site-key="siteStore.turnstileSiteKey"
+                :region="siteStore.turnstileRegion"
                 action="login"
                 @verified="handleTurnstileVerified"
                 @expired="handleTurnstileExpired"

@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: PublicSiteSettings = {
   emailCodeLoginEnabled: false,
   turnstileConfigured: false,
   turnstileSiteKey: '',
+  turnstileRegion: 'global',
   teamCreationLimit: 5,
   teamJoinLimit: 10,
 }
@@ -53,6 +54,7 @@ export const useSiteStore = defineStore('site', {
     emailCodeLoginEnabled: state => Boolean(state.config.emailCodeLoginEnabled),
     turnstileConfigured: state => Boolean(state.config.turnstileConfigured),
     turnstileSiteKey: state => state.config.turnstileSiteKey ?? '',
+    turnstileRegion: state => state.config.turnstileRegion ?? 'global',
     allowedUploadTypes: state => state.config.allowedUploadTypes ?? [],
   },
 

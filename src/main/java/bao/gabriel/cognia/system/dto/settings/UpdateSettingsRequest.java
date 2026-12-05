@@ -58,6 +58,9 @@ public record UpdateSettingsRequest(
         @Size(max = 255, message = "Turnstile 站点密钥长度不能超过 255 个字符")
         String turnstileSiteKey,
 
+        @Size(max = 16, message = "Turnstile 区域取值不合法")
+        String turnstileRegion,
+
         @Size(max = 512, message = "Turnstile 密钥长度不能超过 512 个字符")
         String turnstileSecretKey,
 

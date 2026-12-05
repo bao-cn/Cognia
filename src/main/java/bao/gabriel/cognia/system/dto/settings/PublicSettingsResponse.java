@@ -25,6 +25,7 @@ public record PublicSettingsResponse(
         boolean googleLoginEnabled,
         boolean turnstileConfigured,
         String turnstileSiteKey,
+        String turnstileRegion,
         int teamCreationLimit,
         int teamJoinLimit
 ) {

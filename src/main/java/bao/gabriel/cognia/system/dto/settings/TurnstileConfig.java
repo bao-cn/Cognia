@@ -5,5 +5,5 @@ package bao.gabriel.cognia.system.dto.settings;
  * are present; the register/login switches decide where verification is
  * actually required.
  */
-public record TurnstileConfig(boolean configured, String siteKey, String secretKey) {
+public record TurnstileConfig(boolean configured, String siteKey, String secretKey, String region) {
 }

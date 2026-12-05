@@ -89,6 +89,7 @@ public class SiteSettingServiceImpl implements SiteSettingService {
                 Boolean.TRUE.equals(setting.getGoogleLoginEnabled()),
                 isTurnstileConfigured(setting),
                 setting.getTurnstileSiteKey(),
+                turnstileRegion(setting),
                 setting.teamCreationLimit(),
                 setting.teamJoinLimit()
         );
@@ -176,6 +177,9 @@ public class SiteSettingServiceImpl implements SiteSettingService {
 
         if (request.turnstileSiteKey() != null) {
             setting.setTurnstileSiteKey(trimToNull(request.turnstileSiteKey()));
+        }
+        if (request.turnstileRegion() != null) {
+            setting.setTurnstileRegion(normalizeTurnstileRegion(request.turnstileRegion()));
         }
         if (Boolean.TRUE.equals(request.clearTurnstileSecretKey())) {
             setting.setTurnstileSecretKey(null);
@@ -292,7 +296,8 @@ public class SiteSettingServiceImpl implements SiteSettingService {
         return new TurnstileConfig(
                 isTurnstileConfigured(setting),
                 setting.getTurnstileSiteKey(),
-                cryptoService.decrypt(setting.getTurnstileSecretKey())
+                cryptoService.decrypt(setting.getTurnstileSecretKey()),
+                turnstileRegion(setting)
         );
     }
 
@@ -417,6 +422,7 @@ public class SiteSettingServiceImpl implements SiteSettingService {
                 Boolean.TRUE.equals(setting.getAppleLoginEnabled()),
                 Boolean.TRUE.equals(setting.getGoogleLoginEnabled()),
                 setting.getTurnstileSiteKey(),
+                turnstileRegion(setting),
                 StringUtils.hasText(setting.getTurnstileSecretKey()),
                 Boolean.TRUE.equals(setting.getSmtpEnabled()),
                 setting.getSmtpHost(),
@@ -456,6 +462,7 @@ public class SiteSettingServiceImpl implements SiteSettingService {
         setting.setRegistrationEmailWhitelist(null);
         setting.setAppleLoginEnabled(false);
         setting.setGoogleLoginEnabled(false);
+        setting.setTurnstileRegion("global");
         setting.setSmtpEnabled(false);
         setting.setSmtpPort(587);
         setting.setSmtpSsl(false);
@@ -568,6 +575,18 @@ public class SiteSettingServiceImpl implements SiteSettingService {
             }
         }
         return new ArrayList<>(result);
+    }
+
+    private String turnstileRegion(SiteSetting setting) {
+        return "china".equalsIgnoreCase(setting.getTurnstileRegion()) ? "china" : "global";
+    }
+
+    private String normalizeTurnstileRegion(String value) {
+        String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        if (!"global".equals(normalized) && !"china".equals(normalized)) {
+            throw BusinessException.badRequest("Turnstile 区域仅支持 global 或 china");
+        }
+        return normalized;
     }
 
     private Boolean valueOr(Boolean value, Boolean fallback) {

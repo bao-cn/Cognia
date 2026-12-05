@@ -32,8 +32,11 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class TurnstileService {
 
-    private static final String VERIFY_URL =
+    private static final String GLOBAL_VERIFY_URL =
             "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+
+    private static final String CHINA_VERIFY_URL =
+            "https://challenges.cloudflare-cn.com/turnstile/v0/siteverify";
 
     private final SiteSettingService settingService;
 
@@ -69,7 +72,8 @@ public class TurnstileService {
             form.append("&remoteip=").append(encode(remoteIp));
         }
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(VERIFY_URL))
+        String verifyUrl = "china".equalsIgnoreCase(config.region()) ? CHINA_VERIFY_URL : GLOBAL_VERIFY_URL;
+        HttpRequest request = HttpRequest.newBuilder(URI.create(verifyUrl))
                 .timeout(Duration.ofSeconds(6))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString(form.toString()))

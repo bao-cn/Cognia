@@ -24,7 +24,7 @@ class TurnstileServiceTest {
     @Test
     void requiresATokenWhenRequired() {
         when(settingService.getTurnstileConfig())
-                .thenReturn(new TurnstileConfig(true, "site-key", "secret-key"));
+                .thenReturn(new TurnstileConfig(true, "site-key", "secret-key", "global"));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> turnstileService.verify("  ", "127.0.0.1", true));
@@ -34,7 +34,7 @@ class TurnstileServiceTest {
     @Test
     void failsFastWhenTheKeysAreMissing() {
         when(settingService.getTurnstileConfig())
-                .thenReturn(new TurnstileConfig(false, null, null));
+                .thenReturn(new TurnstileConfig(false, null, null, "global"));
 
         BusinessException exception = assertThrows(BusinessException.class,
                 () -> turnstileService.verify("token", "127.0.0.1", true));
