@@ -213,8 +213,8 @@
                 @update:model-value="value => (form.registrationEmailVerification = value)"
               />
               <SettingSwitchRow
-                title="验证码开关"
-                description="控制发送注册邮箱验证码前是否要求 Cloudflare Turnstile 人机验证，防止邮件轰炸；需先配置 Turnstile 密钥。"
+                title="注册人机验证"
+                description="开启后，注册发送邮箱验证码前必须完成 Cloudflare Turnstile 人机验证；需先配置 Turnstile 密钥。"
                 :model-value="form.registerEmailCaptchaEnabled"
                 :disabled="!turnstileReady"
                 @update:model-value="value => (form.registerEmailCaptchaEnabled = value)"
@@ -937,7 +937,7 @@ const form = reactive<SiteSettingsForm>({
   allowedUploadTypes: [],
   registrationEnabled: true,
   registrationEmailVerification: false,
-  registerEmailCaptchaEnabled: true,
+  registerEmailCaptchaEnabled: false,
   loginCaptchaEnabled: false,
   registrationEmailWhitelistEnabled: false,
   registrationEmailWhitelist: [],

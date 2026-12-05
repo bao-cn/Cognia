@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS sys_site_setting
     registration_email_verification  BOOLEAN      NOT NULL DEFAULT FALSE,
     -- Legacy column name: now means "require human verification before sending
     -- a registration email code".
-    verification_code_enabled        BOOLEAN      NOT NULL DEFAULT TRUE,
+    verification_code_enabled        BOOLEAN      NOT NULL DEFAULT FALSE,
     login_captcha_enabled            BOOLEAN      NOT NULL DEFAULT FALSE,
     registration_email_whitelist_enabled BOOLEAN  NOT NULL DEFAULT FALSE,
     registration_email_whitelist     VARCHAR(2000),

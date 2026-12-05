@@ -448,7 +448,7 @@ public class SiteSettingServiceImpl implements SiteSettingService {
         setting.setAllowedUploadTypes("pdf,doc,docx,xls,xlsx,ppt,pptx,txt,md,html,csv,jpg,jpeg,png,gif,webp");
         setting.setRegistrationEnabled(true);
         setting.setRegistrationEmailVerification(false);
-        setting.setRegisterEmailCaptchaEnabled(true);
+        setting.setRegisterEmailCaptchaEnabled(false);
         setting.setLoginCaptchaEnabled(false);
         setting.setTwoFactorEnabled(false);
         setting.setEmailCodeLoginEnabled(false);
