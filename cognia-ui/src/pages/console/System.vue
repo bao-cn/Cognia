@@ -302,11 +302,16 @@
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="global">Global（默认）</SelectItem>
-                    <SelectItem value="china">China（中国大陆）</SelectItem>
+                    <SelectItem value="china">China（仅企业版）</SelectItem>
                   </SelectContent>
                 </Select>
                 <p class="text-xs text-muted-foreground">
-                  Widget 创建后不可更改区域；China 区域使用 cloudflare-cn.com 端点，需要 Turnstile Enterprise。
+                  Widget 创建后不可更改区域。China 区域仅 Cloudflare Turnstile 企业版可用；
+                  非企业版请务必保持 Global，否则验证会失效并报 400021。
+                </p>
+                <p v-if="form.turnstileRegion === 'china'"
+                   class="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-700 dark:text-amber-400">
+                  请确认当前 Cloudflare 账户已开通 Turnstile 企业版。非企业版选择 China 会导致人机验证直接失效。
                 </p>
               </div>
               <div class="grid gap-2">
