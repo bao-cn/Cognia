@@ -91,39 +91,33 @@ onMounted(fetchTeams)
 
 <template>
   <div class="flex flex-col gap-4 p-4 md:p-6">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <h1 class="flex items-center gap-2 text-xl font-semibold">
-          <IconUsers class="size-5 text-muted-foreground" />团队管理
-        </h1>
-        <p class="text-sm text-muted-foreground">查看系统内全部团队，管理员可以解散违规或废弃团队。</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <Badge variant="outline" class="h-8 px-3">共 {{ total }} 个团队</Badge>
-        <Button variant="outline" size="sm" :disabled="loading" @click="fetchTeams">
-          <IconRefresh class="mr-1 size-4" />重新加载
+    <div class="flex flex-col gap-1">
+      <h1 class="flex items-center gap-2 text-xl font-semibold">
+        <IconUsers class="size-5 text-muted-foreground" />团队管理
+      </h1>
+      <p class="text-sm text-muted-foreground">查看系统内全部团队，管理员可以解散违规或废弃团队。</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex w-full max-w-xs items-center gap-2">
+        <Input v-model="keyword" placeholder="搜索团队名称 / 标识" @keyup.enter="search" />
+        <Button variant="outline" size="icon" aria-label="搜索" @click="search">
+          <IconSearch />
         </Button>
       </div>
+      <Button variant="ghost" size="icon" aria-label="重置筛选" @click="keyword = ''; search()">
+        <IconRefresh />
+      </Button>
+      <div class="flex-1"></div>
+      <Badge variant="outline" class="h-8 px-3">共 {{ total }} 个团队</Badge>
     </div>
 
     <Alert v-if="!canUpdate">
       <AlertDescription>当前账户只有查看团队的权限，解散团队需要团队管理权限。</AlertDescription>
     </Alert>
 
-    <section class="rounded-xl border bg-card">
-      <header class="flex flex-wrap items-center gap-2 border-b px-4 py-3">
-        <div class="relative min-w-64 flex-1">
-          <IconSearch class="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="keyword" class="pl-9" placeholder="搜索团队名称或标识" @keyup.enter="search" />
-        </div>
-        <Button size="sm" @click="search">查询</Button>
-        <Button variant="outline" size="sm" @click="keyword = ''; search()">重置</Button>
-      </header>
-
-      <div v-if="loading" class="flex h-56 items-center justify-center">
-        <Spinner class="size-6" />
-      </div>
-      <Table v-else>
+    <div class="overflow-hidden rounded-xl border">
+      <Table>
         <TableHeader>
           <TableRow>
             <TableHead>团队</TableHead>
@@ -136,6 +130,12 @@ onMounted(fetchTeams)
           </TableRow>
         </TableHeader>
         <TableBody>
+          <TableRow v-if="loading">
+            <TableCell colspan="7" class="h-24 text-center">
+              <Spinner class="mx-auto" />
+            </TableCell>
+          </TableRow>
+          <template v-else>
           <TableRow v-for="team in rows" :key="team.id">
             <TableCell>
               <div class="flex items-center gap-2">
@@ -160,8 +160,9 @@ onMounted(fetchTeams)
             </TableCell>
           </TableRow>
           <TableRow v-if="!rows.length">
-            <TableCell :colspan="7" class="h-32 text-center text-sm text-muted-foreground">没有找到团队</TableCell>
+            <TableCell colspan="7" class="h-24 text-center text-sm text-muted-foreground">没有找到团队</TableCell>
           </TableRow>
+          </template>
         </TableBody>
       </Table>
 
@@ -177,7 +178,7 @@ onMounted(fetchTeams)
           </Button>
         </div>
       </footer>
-    </section>
+    </div>
 
     <Dialog v-model:open="deleteOpen">
       <DialogContent class="sm:max-w-md">
