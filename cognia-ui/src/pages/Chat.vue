@@ -530,7 +530,7 @@
         :rounds="outlineRounds"
         :active-id="activeRoundId"
         :busy-id="busy ? activeRoundId : undefined"
-        class="absolute top-24 right-2 z-30 hidden xl:block"
+        class="fixed top-24 right-3 z-30 sm:right-4"
         @jump="jumpToRound"
       />
     </div>

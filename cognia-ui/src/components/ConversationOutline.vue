@@ -136,7 +136,7 @@ watch(() => props.rounds.length, () => void nextTick(() => {
   <nav
     v-if="rounds.length > 1"
     ref="nav"
-    class="relative w-7 select-none"
+    class="w-8 select-none"
     aria-label="对话轮次导航"
     @pointerenter="pointerInside = true"
     @pointerleave="pointerInside = false; hidePreview()"
@@ -233,7 +233,7 @@ watch(() => props.rounds.length, () => void nextTick(() => {
   height: 2px;
   border-radius: 2px;
   background: var(--muted-foreground);
-  opacity: 0.3;
+  opacity: 0.42;
   content: '';
   transform: translateY(-50%) scaleX(0.6);
   transform-origin: left center;
