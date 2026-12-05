@@ -1148,6 +1148,7 @@ const outlineRounds = computed(() => {
 })
 
 let spyViewport: HTMLElement | null = null
+let conversationLoadSeq = 0
 
 function updateActiveRound() {
   const viewport = spyViewport
@@ -1428,6 +1429,7 @@ function refreshConversationTitle() {
 }
 
 function resetConversation() {
+  conversationLoadSeq += 1
   messages.value = []
   activeRoundId.value = undefined
   conversationId.value = null
@@ -1439,11 +1441,34 @@ function resetConversation() {
   status.value = 'ready'
   draft.value = ''
   editingIndex.value = null
+  chatAttachments.value = []
+  attachmentPreviews.value = []
 }
 
 async function loadConversation(id: string) {
+  const seq = ++conversationLoadSeq
+  const targetId = String(id)
+  const knownTitle = chatStore.conversations.find(item => String(item.id) === targetId)?.title
+  // Clear immediately so a slow or failed request can never leave the previous
+  // conversation visible under the new route.
+  conversationId.value = targetId
+  messages.value = []
+  activeRoundId.value = undefined
+  channelIds.value = []
+  archived.value = false
+  cacheInfo.value = null
+  contextInfo.value = null
+  usageInfo.value = null
+  status.value = 'ready'
+  draft.value = ''
+  editingIndex.value = null
+  chatAttachments.value = []
+  attachmentPreviews.value = []
+  setActiveConversation(targetId, knownTitle || '对话')
   try {
     const detail: ChatConversationDetail = await chatApi.conversation(id)
+    if (seq !== conversationLoadSeq)
+      return
     cacheInfo.value = null
     contextInfo.value = null
     usageInfo.value = null
@@ -1460,7 +1485,9 @@ async function loadConversation(id: string) {
     if (lastMetrics?.usage)
       usageInfo.value = lastMetrics.usage as ChatUsageInfo
     messages.value = detail.messages.map((message, index) => ({
-      id: `${message.role}-${index}`,
+      // Scope ids to the conversation so Vue and the message scroller never
+      // reuse DOM/component instances from the previously opened chat.
+      id: `${detail.id}-${message.role}-${index}`,
       serverId: message.id,
       favorited: message.favorited,
       feedback: message.feedback ?? null,
@@ -1483,6 +1510,8 @@ async function loadConversation(id: string) {
     status.value = 'ready'
     editingIndex.value = null
   } catch (err: any) {
+    if (seq !== conversationLoadSeq)
+      return
     toast.error(err?.message || '加载对话失败')
     void router.replace({ name: 'Chat' })
   }
@@ -1613,6 +1642,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  conversationLoadSeq += 1
   window.removeEventListener('chat:reset', handleReset)
   unbindScrollSpy()
   trayResizeObserver?.disconnect()
