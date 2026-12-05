@@ -8,6 +8,7 @@ import {
   IconCopy,
   IconExternalLink,
   IconLink,
+  IconMessageChatbot,
   IconPlus,
   IconRefresh,
   IconRobot,
@@ -38,6 +39,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 
 const DOCS_URL = 'https://github.com/bao-cn/Cognia/blob/dev/docs/BOTS.md'
 
@@ -139,6 +141,7 @@ const form = reactive({
   platform: 'FEISHU' as BotPlatform,
   callbackToken: '',
   credentials: {} as Record<string, string>,
+  systemPrompt: '',
   channelIds: [] as number[],
   securityMode: false,
   enabled: true,
@@ -177,6 +180,7 @@ function resetForm() {
   form.callbackToken = ''
   draftCallbackToken.value = ''
   form.credentials = {}
+  form.systemPrompt = ''
   form.channelIds = []
   form.securityMode = false
   form.enabled = true
@@ -224,6 +228,7 @@ async function openEdit(bot: Bot) {
   form.channelIds = bot.channels.map(channel => channel.id)
   form.securityMode = bot.securityMode
   form.enabled = bot.enabled
+  form.systemPrompt = bot.systemPrompt ?? ''
   credentialFields.value.forEach(field => { form.credentials[field.key] = '' })
   dialogOpen.value = true
   await loadBindings(bot.id)
@@ -257,6 +262,7 @@ function buildPayload(): SaveBotPayload {
     platform: form.platform,
     callbackToken: editing.value ? undefined : form.callbackToken,
     credentials,
+    systemPrompt: form.systemPrompt.trim(),
     channelIds: [...form.channelIds],
     securityMode: form.securityMode,
     enabled: form.enabled,
@@ -529,8 +535,8 @@ async function removeBinding(binding: BotUserBinding) {
               <div class="flex items-center gap-2">
                 <h3 class="text-sm font-semibold">回调地址</h3>
                 <Badge variant="outline" class="border-emerald-500/30 text-[10px] text-emerald-500">WEBHOOK</Badge>
-                <Badge variant="secondary" class="text-[10px]">
-                  {{ callbackEnvironment === 'production' ? '生产环境 · API' : '开发环境 · 内网穿透' }}
+                <Badge v-if="callbackEnvironment === 'development'" variant="secondary" class="text-[10px]">
+                  开发环境 · 内网穿透
                 </Badge>
               </div>
               <code class="mt-1 block truncate text-[11px] text-muted-foreground">{{ dialogCallbackUrl }}</code>
@@ -565,6 +571,24 @@ async function removeBinding(binding: BotUserBinding) {
                     <p v-if="field.hint" class="text-[10px] text-muted-foreground">{{ field.hint }}</p>
                     <p v-else-if="editing" class="text-[10px] text-muted-foreground">留空保持已有值</p>
                   </div>
+                </div>
+              </div>
+
+              <div class="rounded-xl border bg-muted/20">
+                <div class="flex items-center justify-between border-b px-3 py-2.5">
+                  <div class="flex items-center gap-2">
+                    <IconMessageChatbot class="size-4 text-muted-foreground" />
+                    <h3 class="text-sm font-semibold">系统提示词</h3>
+                  </div>
+                  <Badge variant="secondary">可选</Badge>
+                </div>
+                <div class="p-3">
+                  <Textarea v-model="form.systemPrompt" :rows="5" maxlength="8000"
+                    class="text-xs leading-5"
+                    placeholder="留空使用「Prompt 配置 → 群机器人默认提示词」" />
+                  <p class="mt-2 text-[10px] text-muted-foreground">
+                    该提示词只对当前机器人实例生效，优先级高于后台默认提示词；检索范围仍受绑定频道强制限制。
+                  </p>
                 </div>
               </div>
             </div>

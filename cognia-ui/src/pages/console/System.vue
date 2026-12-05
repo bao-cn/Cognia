@@ -326,34 +326,6 @@
             </div>
           </section>
 
-          <section class="rounded-xl border bg-card">
-            <header class="flex flex-col gap-1 border-b px-4 py-3">
-              <h2 class="text-sm font-semibold">第三方登录入口</h2>
-              <p class="text-xs text-muted-foreground">仅控制登录页按钮的展示；OAuth 回调配置需在后续版本接入。</p>
-            </header>
-            <div class="flex flex-col divide-y">
-              <SettingSwitchRow
-                title="Apple ID 登录"
-                description="在登录页展示「使用 Apple 登录」按钮。"
-                :model-value="form.appleLoginEnabled"
-                @update:model-value="value => (form.appleLoginEnabled = value)"
-              >
-                <template #icon>
-                  <IconBrandAppleFilled class="size-4" />
-                </template>
-              </SettingSwitchRow>
-              <SettingSwitchRow
-                title="Google 登录"
-                description="在登录页展示「使用 Google 登录」按钮。"
-                :model-value="form.googleLoginEnabled"
-                @update:model-value="value => (form.googleLoginEnabled = value)"
-              >
-                <template #icon>
-                  <IconBrandGoogleFilled class="size-4" />
-                </template>
-              </SettingSwitchRow>
-            </div>
-          </section>
         </fieldset>
       </TabsContent>
 
@@ -865,8 +837,6 @@ import {
 } from '@/components/ui/tabs'
 import {
   IconAlertTriangle,
-  IconBrandAppleFilled,
-  IconBrandGoogleFilled,
   IconDownload,
   IconEye,
   IconFileText,
@@ -925,8 +895,6 @@ interface SiteSettingsForm {
   loginCaptchaEnabled: boolean
   registrationEmailWhitelistEnabled: boolean
   registrationEmailWhitelist: string[]
-  appleLoginEnabled: boolean
-  googleLoginEnabled: boolean
   turnstileSiteKey: string
   turnstileSecretKey: string
   clearTurnstileSecretKey: boolean
@@ -961,8 +929,6 @@ const form = reactive<SiteSettingsForm>({
   loginCaptchaEnabled: false,
   registrationEmailWhitelistEnabled: false,
   registrationEmailWhitelist: [],
-  appleLoginEnabled: false,
-  googleLoginEnabled: false,
   turnstileSiteKey: '',
   turnstileSecretKey: '',
   clearTurnstileSecretKey: false,
@@ -1151,8 +1117,6 @@ function applySettings(settings: AdminSiteSettings): void {
   form.loginCaptchaEnabled = settings.loginCaptchaEnabled
   form.registrationEmailWhitelistEnabled = settings.registrationEmailWhitelistEnabled
   form.registrationEmailWhitelist = [...(settings.registrationEmailWhitelist ?? [])]
-  form.appleLoginEnabled = settings.appleLoginEnabled
-  form.googleLoginEnabled = settings.googleLoginEnabled
   form.turnstileSiteKey = settings.turnstileSiteKey ?? ''
   form.turnstileSecretKey = ''
   form.clearTurnstileSecretKey = false
@@ -1192,8 +1156,6 @@ function buildPayload(): UpdateSiteSettingsPayload {
     loginCaptchaEnabled: form.loginCaptchaEnabled,
     registrationEmailWhitelistEnabled: form.registrationEmailWhitelistEnabled,
     registrationEmailWhitelist: form.registrationEmailWhitelist,
-    appleLoginEnabled: form.appleLoginEnabled,
-    googleLoginEnabled: form.googleLoginEnabled,
     turnstileSiteKey: form.turnstileSiteKey.trim(),
     turnstileSecretKey: form.turnstileSecretKey || undefined,
     clearTurnstileSecretKey: form.clearTurnstileSecretKey,

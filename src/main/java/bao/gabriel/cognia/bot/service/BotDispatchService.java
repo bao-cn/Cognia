@@ -66,7 +66,7 @@ public class BotDispatchService {
                 return;
             }
 
-            BotAnswer answer = runWithTimeout(question, scope);
+            BotAnswer answer = runWithTimeout(bot, question, scope);
             adapter.reply(bot, credentials, message, answer.text());
         } catch (TimeoutException ex) {
             log.warn("Bot {} answer timed out", bot.getId());
@@ -76,8 +76,8 @@ public class BotDispatchService {
         }
     }
 
-    private BotAnswer runWithTimeout(String question, BotScope scope) throws Exception {
-        Future<BotAnswer> future = executor.submit(() -> answerService.answer(question, scope));
+    private BotAnswer runWithTimeout(Bot bot, String question, BotScope scope) throws Exception {
+        Future<BotAnswer> future = executor.submit(() -> answerService.answer(bot, question, scope));
         try {
             return future.get(ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {

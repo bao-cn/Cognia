@@ -344,6 +344,15 @@ const routes: Array<RouteRecordRaw> = [
         },
       },
       {
+        name: 'ConsoleKnowledgeList',
+        path: 'kb/list',
+        component: () => import('@/pages/console/KnowledgeList.vue'),
+        meta: {
+          title: '知识库列表',
+          permissions: ['channel:read', 'settings:read'],
+        },
+      },
+      {
         name: 'ConsoleRecycleBin',
         path: 'kb/recycle',
         component: () => import('@/pages/console/RecycleBin.vue'),

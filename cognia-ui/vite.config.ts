@@ -4,6 +4,31 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import electron from 'vite-plugin-electron'
 
+function s3ConsoleDevProxy() {
+  return {
+    name: 'cognia-s3-console-proxy',
+    configureServer(server: any) {
+      server.middlewares.use(async (req: any, res: any, next: any) => {
+        if (req.url === '/s3-console' || req.url === '/s3-console/') {
+          try {
+            const upstream = await fetch('http://127.0.0.1:9001/')
+            let html = await upstream.text()
+            html = html.replace('<base href="/" />', '<base href="/s3-console/" />')
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            res.end(html)
+          } catch {
+            res.statusCode = 502
+            res.end('S3 console unavailable')
+          }
+          return
+        }
+        next()
+      })
+    },
+  }
+}
+
 export default defineConfig(({ command, mode }) => {
   const isDesktop = mode === 'desktop'
 
@@ -12,6 +37,7 @@ export default defineConfig(({ command, mode }) => {
     plugins: [
       vue(),
       tailwindcss(),
+      s3ConsoleDevProxy(),
       ...(isDesktop
         ? electron([
             {
@@ -69,6 +95,18 @@ export default defineConfig(({ command, mode }) => {
         '/api': {
           target: process.env.VITE_PROXY_TARGET || 'http://localhost:8080',
           changeOrigin: true,
+        },
+        '/s3-console': {
+          target: 'http://127.0.0.1:9001',
+          changeOrigin: true,
+          rewrite: path => path.replace(/^\/s3-console/, ''),
+          headers: { 'X-Forwarded-Prefix': '/s3-console' },
+          configure: (proxy: any) => {
+            proxy.on('proxyRes', (proxyRes: any) => {
+              delete proxyRes.headers['x-frame-options']
+              delete proxyRes.headers['content-security-policy']
+            })
+          },
         },
       },
     },

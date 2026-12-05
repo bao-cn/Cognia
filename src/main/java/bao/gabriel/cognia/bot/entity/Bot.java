@@ -25,6 +25,7 @@ public class Bot {
     private String platform;
     private String callbackToken;
     private String credentials;
+    private String systemPrompt;
     private Boolean securityMode;
     private Boolean enabled;
     private LocalDateTime createTime;

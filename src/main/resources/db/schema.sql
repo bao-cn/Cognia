@@ -271,68 +271,24 @@ CREATE INDEX IF NOT EXISTS idx_sys_team_invitation_team
     ON sys_team_invitation (team_id, status);
 
 INSERT INTO sys_legal_document (id, doc_type, title, content, version, published_at, create_time, update_time)
-VALUES (1, 'PRIVACY', '隐私政策', $privacy$
-# Cognia 隐私政策
-
-**生效日期：2026-01-01**
-
-## 一、信息收集
-
-我们仅收集为您提供知识库服务所必需的信息，包括账户信息（用户名、邮箱、昵称）、登录日志（IP、浏览器标识）以及您主动上传的文档内容。
-
-## 二、信息使用
-
-上述信息用于身份认证、权限控制、服务改进与安全审计，不会用于与知识库服务无关的用途。
-
-## 三、信息存储与保护
-
-数据存储于您所在组织部署的服务器中。密码使用 BCrypt 加密，SMTP 凭据加密存储，访问令牌采用服务器端会话白名单管理。
-
-## 四、信息共享
-
-除法律法规要求或您明确授权外，我们不会向第三方共享您的个人信息。
-
-## 五、您的权利
-
-您可以访问、更正或删除您的账户信息，也可以联系管理员注销账户。
-
-## 六、政策更新
-
-本政策修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。
-$privacy$, 1, NOW(), NOW(), NOW())
-ON CONFLICT (doc_type) DO NOTHING;
+VALUES (1, 'PRIVACY', '隐私政策', E'# Cognia 隐私政策\n\n**生效日期：2026-01-01**\n\n## 一、信息收集\n\n我们仅收集为您提供知识库服务所必需的信息，包括账户信息（用户名、邮箱、昵称）、登录日志（IP、浏览器标识）以及您主动上传的文档内容。\n\n## 二、信息使用\n\n上述信息用于身份认证、权限控制、服务改进与安全审计，不会用于与知识库服务无关的用途。\n\n## 三、信息存储与保护\n\n数据存储于您所在组织部署的服务器中。密码使用 BCrypt 加密，SMTP 凭据加密存储，访问令牌采用服务器端会话白名单管理。\n\n## 四、信息共享\n\n除法律法规要求或您明确授权外，我们不会向第三方共享您的个人信息。\n\n## 五、您的权利\n\n您可以访问、更正或删除您的账户信息，也可以联系管理员注销账户。\n\n## 六、政策更新\n\n本政策修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。', 1, NOW(), NOW(), NOW())
+ON CONFLICT (doc_type) DO UPDATE
+    SET content      = EXCLUDED.content,
+        version      = 2,
+        published_at = NOW(),
+        update_time  = NOW()
+    WHERE sys_legal_document.version = 1
+      AND position(E'\n' in sys_legal_document.content) = 0;
 
 INSERT INTO sys_legal_document (id, doc_type, title, content, version, published_at, create_time, update_time)
-VALUES (2, 'TERMS', '用户协议', $terms$
-# Cognia 用户协议
-
-**生效日期：2026-01-01**
-
-## 一、服务说明
-
-Cognia 为企业提供知识库管理、检索与智能问答能力。您应在组织授权的范围内使用本服务。
-
-## 二、账户与安全
-
-您应妥善保管账户密码，不得将账户转借他人。因您保管不当造成的损失由您自行承担。
-
-## 三、使用规范
-
-您不得上传违法、侵权或危害系统安全的内容，不得利用本服务从事任何违反法律法规的活动。
-
-## 四、内容与知识产权
-
-您上传的文档归您或原权利人所有。您应确保拥有合法授权。
-
-## 五、服务变更与终止
-
-我们可能根据业务需要调整或终止部分功能，重大变更将提前通知。
-
-## 六、协议更新
-
-本协议修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。
-$terms$, 1, NOW(), NOW(), NOW())
-ON CONFLICT (doc_type) DO NOTHING;
+VALUES (2, 'TERMS', '用户协议', E'# Cognia 用户协议\n\n**生效日期：2026-01-01**\n\n## 一、服务说明\n\nCognia 为企业提供知识库管理、检索与智能问答能力。您应在组织授权的范围内使用本服务。\n\n## 二、账户与安全\n\n您应妥善保管账户密码，不得将账户转借他人。因您保管不当造成的损失由您自行承担。\n\n## 三、使用规范\n\n您不得上传违法、侵权或危害系统安全的内容，不得利用本服务从事任何违反法律法规的活动。\n\n## 四、内容与知识产权\n\n您上传的文档归您或原权利人所有。您应确保拥有合法授权。\n\n## 五、服务变更与终止\n\n我们可能根据业务需要调整或终止部分功能，重大变更将提前通知。\n\n## 六、协议更新\n\n本协议修订后，系统会要求您重新阅读并同意。不同意的，您将无法继续使用本服务。', 1, NOW(), NOW(), NOW())
+ON CONFLICT (doc_type) DO UPDATE
+    SET content      = EXCLUDED.content,
+        version      = 2,
+        published_at = NOW(),
+        update_time  = NOW()
+    WHERE sys_legal_document.version = 1
+      AND position(E'\n' in sys_legal_document.content) = 0;
 
 INSERT INTO sys_legal_document (id, doc_type, title, content, version, published_at, create_time, update_time)
 VALUES (3, 'OPEN_SOURCE', '开放源代码许可', '', 2, NOW(), NOW(), NOW())
@@ -1450,6 +1406,9 @@ CREATE TABLE IF NOT EXISTS sys_bot (
 CREATE INDEX IF NOT EXISTS idx_sys_bot_owner ON sys_bot (owner_id, create_time DESC);
 ALTER TABLE sys_bot ADD COLUMN IF NOT EXISTS callback_token VARCHAR(64);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_sys_bot_callback_token ON sys_bot (callback_token) WHERE callback_token IS NOT NULL;
+ALTER TABLE sys_bot ADD COLUMN IF NOT EXISTS system_prompt TEXT;
+
+ALTER TABLE sys_prompt_setting ADD COLUMN IF NOT EXISTS bot_system_prompt TEXT;
 
 CREATE TABLE IF NOT EXISTS sys_bot_channel (
     id          BIGSERIAL PRIMARY KEY,

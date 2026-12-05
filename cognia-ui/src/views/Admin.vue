@@ -51,7 +51,7 @@ const data = {
       items: [
         {
           title: "知识库列表",
-          url: "http://localhost:9001/",
+          url: "/console/kb/list",
         },
         {
           title: "文档回收站",

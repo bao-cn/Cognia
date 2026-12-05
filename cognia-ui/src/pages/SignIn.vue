@@ -303,6 +303,15 @@ async function handleSubmit(): Promise<void> {
                 <Spinner v-if="checkingAccount" class="mr-2" />
                 {{ checkingAccount ? '检查中...' : '下一步' }}
               </Button>
+              <FieldDescription v-if="siteStore.registrationEnabled" class="text-center">
+                没有账户?
+                <router-link to="/sign/sign-up" class="ml-1 underline-offset-4 hover:underline">
+                  注册
+                </router-link>
+              </FieldDescription>
+              <FieldDescription v-else class="text-center">
+                注册功能已关闭，请联系管理员开通账户。
+              </FieldDescription>
             </Field>
             <Field v-if="loginStep === 2">
               <div class="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2">
@@ -392,15 +401,6 @@ async function handleSubmit(): Promise<void> {
                 {{ submitting ? '登录中...' : '登录' }}
               </Button>
               <Button type="button" variant="ghost" class="w-full" @click="backToAccount">返回上一步</Button>
-              <FieldDescription v-if="siteStore.registrationEnabled" class="text-center">
-                没有账户?
-                <router-link to="/sign/sign-up" class="ml-1 underline-offset-4 hover:underline">
-                  注册
-                </router-link>
-              </FieldDescription>
-              <FieldDescription v-else class="text-center">
-                注册功能已关闭，请联系管理员开通账户。
-              </FieldDescription>
             </Field>
           </FieldGroup>
         </form>

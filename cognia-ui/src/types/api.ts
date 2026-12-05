@@ -177,8 +177,6 @@ export interface PublicSiteSettings {
   loginCaptchaEnabled: boolean
   twoFactorEnabled: boolean
   emailCodeLoginEnabled: boolean
-  appleLoginEnabled: boolean
-  googleLoginEnabled: boolean
   turnstileConfigured: boolean
   turnstileSiteKey?: string
   teamCreationLimit: number
@@ -202,8 +200,6 @@ export interface AdminSiteSettings {
   emailCodeLoginEnabled: boolean
   registrationEmailWhitelistEnabled: boolean
   registrationEmailWhitelist: string[]
-  appleLoginEnabled: boolean
-  googleLoginEnabled: boolean
   turnstileSiteKey?: string
   turnstileSecretKeyConfigured: boolean
   smtpEnabled: boolean
@@ -239,8 +235,6 @@ export interface UpdateSiteSettingsPayload {
   emailCodeLoginEnabled?: boolean
   registrationEmailWhitelistEnabled?: boolean
   registrationEmailWhitelist?: string[]
-  appleLoginEnabled?: boolean
-  googleLoginEnabled?: boolean
   turnstileSiteKey?: string
   turnstileSecretKey?: string
   clearTurnstileSecretKey?: boolean
@@ -996,6 +990,7 @@ export interface PromptSettings {
   ragPrompt?: string
   expiredPrompt?: string
   toolPrompt?: string
+  botSystemPrompt?: string
   compressionPrompt?: string
   imageCaptionPrompt?: string
   updatedAt?: string
@@ -1006,6 +1001,7 @@ export interface UpdatePromptSettingsPayload {
   ragPrompt?: string
   expiredPrompt?: string
   toolPrompt?: string
+  botSystemPrompt?: string
   compressionPrompt?: string
   imageCaptionPrompt?: string
 }
@@ -1431,6 +1427,7 @@ export interface Bot {
   name: string
   platform: BotPlatform
   platformLabel: string
+  systemPrompt?: string
   securityMode: boolean
   enabled: boolean
   credentialConfigured: boolean
@@ -1445,6 +1442,7 @@ export interface SaveBotPayload {
   platform: BotPlatform
   callbackToken?: string
   credentials?: Record<string, string>
+  systemPrompt?: string
   channelIds: number[]
   securityMode?: boolean
   enabled?: boolean
@@ -1458,5 +1456,3 @@ export interface BotUserBinding {
   nickname?: string
   createTime?: string
 }
-
-

@@ -84,6 +84,7 @@ public class BotServiceImpl implements BotService {
         bot.setPlatform(platform.name());
         bot.setCallbackToken(callbackToken);
         bot.setCredentials(credentialService.mergeAndEncrypt(platform, request.credentials(), null));
+        bot.setSystemPrompt(trimToNull(request.systemPrompt()));
         bot.setSecurityMode(Boolean.TRUE.equals(request.securityMode()));
         bot.setEnabled(request.enabled() == null || request.enabled());
         bot.setCreateTime(LocalDateTime.now());
@@ -110,6 +111,7 @@ public class BotServiceImpl implements BotService {
             bot.setCallbackToken(callbackToken == null ? generateCallbackToken() : callbackToken);
         }
         bot.setCredentials(credentialService.mergeAndEncrypt(platform, request.credentials(), bot.getCredentials()));
+        bot.setSystemPrompt(trimToNull(request.systemPrompt()));
         if (request.securityMode() != null) {
             bot.setSecurityMode(request.securityMode());
         }
@@ -227,7 +229,7 @@ public class BotServiceImpl implements BotService {
         BotPlatform platform = BotPlatform.from(bot.getPlatform());
         return new BotResponse(
                 String.valueOf(bot.getId()), bot.getName(), platform.name(), platform.label(),
-                bot.securityMode(), bot.enabled(),
+                bot.getSystemPrompt(), bot.securityMode(), bot.enabled(),
                 StringUtils.hasText(bot.getCredentials()),
                 credentialService.callbackUrl(bot), channels,
                 bot.getCreateTime(), bot.getUpdateTime());
@@ -263,6 +265,13 @@ public class BotServiceImpl implements BotService {
             throw BusinessException.badRequest("请至少绑定一个频道");
         }
         return new ArrayList<>(unique);
+    }
+
+    private String trimToNull(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        return value.trim();
     }
 
     private void replaceChannels(Long botId, List<Long> channelIds) {

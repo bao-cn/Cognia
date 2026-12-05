@@ -8,6 +8,7 @@ public record BotResponse(
         String name,
         String platform,
         String platformLabel,
+        String systemPrompt,
         boolean securityMode,
         boolean enabled,
         boolean credentialConfigured,

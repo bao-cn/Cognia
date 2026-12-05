@@ -104,6 +104,25 @@
         <section class="rounded-xl border bg-card">
           <header class="flex flex-col gap-1 border-b px-4 py-3">
             <div class="flex items-center justify-between gap-3">
+              <h2 class="text-sm font-semibold">群机器人默认提示词</h2>
+              <Badge variant="secondary">必填</Badge>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              机器人实例没有单独填写系统提示词时使用。实例的独立提示词优先级更高，可覆盖这里的默认值。
+            </p>
+          </header>
+          <div class="p-4">
+            <Textarea v-model="form.botSystemPrompt" :rows="8"
+              placeholder="你是 Cognia 群机器人，负责根据团队知识库回答群成员的问题……" />
+            <p class="mt-2 text-xs text-muted-foreground">
+              该提示词会作为群机器人回答的 system 消息；频道范围与安全模式仍由机器人实例独立校验。
+            </p>
+          </div>
+        </section>
+
+        <section class="rounded-xl border bg-card">
+          <header class="flex flex-col gap-1 border-b px-4 py-3">
+            <div class="flex items-center justify-between gap-3">
               <h2 class="text-sm font-semibold">上下文压缩</h2>
               <Badge variant="secondary">必填</Badge>
             </div>
@@ -227,6 +246,7 @@ const form = reactive<PromptSettings>({
   ragPrompt: '',
   expiredPrompt: '',
   toolPrompt: '',
+  botSystemPrompt: '',
   compressionPrompt: '',
   imageCaptionPrompt: '',
 })
@@ -253,6 +273,7 @@ function buildPayload(): UpdatePromptSettingsPayload {
     ragPrompt: form.ragPrompt?.trim() ?? '',
     expiredPrompt: form.expiredPrompt?.trim() ?? '',
     toolPrompt: form.toolPrompt?.trim() ?? '',
+    botSystemPrompt: form.botSystemPrompt?.trim() ?? '',
     compressionPrompt: form.compressionPrompt?.trim() ?? '',
     imageCaptionPrompt: form.imageCaptionPrompt?.trim() ?? '',
   }
@@ -263,6 +284,7 @@ function applySettings(settings: PromptSettings) {
   form.ragPrompt = settings.ragPrompt ?? ''
   form.expiredPrompt = settings.expiredPrompt ?? ''
   form.toolPrompt = settings.toolPrompt ?? ''
+  form.botSystemPrompt = settings.botSystemPrompt ?? ''
   form.compressionPrompt = settings.compressionPrompt ?? ''
   form.imageCaptionPrompt = settings.imageCaptionPrompt ?? ''
   updatedAt.value = settings.updatedAt ?? ''
@@ -293,6 +315,10 @@ async function loadSettings() {
 async function saveSettings() {
   if (!form.systemPrompt.trim()) {
     toast.error('系统提示词不能为空')
+    return
+  }
+  if (!(form.botSystemPrompt ?? '').trim()) {
+    toast.error('群机器人默认提示词不能为空')
     return
   }
   if (!(form.compressionPrompt ?? '').trim()) {

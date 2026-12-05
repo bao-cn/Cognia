@@ -93,6 +93,13 @@ public class PromptSettingServiceImpl implements PromptSettingService {
         if (request.toolPrompt() != null) {
             setting.setToolPrompt(trimToNull(request.toolPrompt()));
         }
+        if (request.botSystemPrompt() != null) {
+            String value = request.botSystemPrompt().trim();
+            if (!StringUtils.hasText(value)) {
+                throw BusinessException.badRequest("机器人默认提示词不能为空");
+            }
+            setting.setBotSystemPrompt(value);
+        }
         if (request.imageCaptionPrompt() != null) {
             setting.setImageCaptionPrompt(trimToNull(request.imageCaptionPrompt()));
         }
@@ -129,6 +136,7 @@ public class PromptSettingServiceImpl implements PromptSettingService {
         setting.setRagPrompt(DEFAULT_RAG_PROMPT);
         setting.setExpiredPrompt(DEFAULT_EXPIRED_PROMPT);
         setting.setToolPrompt(DEFAULT_TOOL_PROMPT);
+        setting.setBotSystemPrompt(PromptSetting.DEFAULT_BOT_SYSTEM_PROMPT);
         setting.setCompressionPrompt(DEFAULT_COMPRESSION_PROMPT);
         setting.setImageCaptionPrompt(PromptSetting.DEFAULT_IMAGE_CAPTION_PROMPT);
         setting.setUpdateTime(LocalDateTime.now());
@@ -140,6 +148,7 @@ public class PromptSettingServiceImpl implements PromptSettingService {
                 setting.getRagPrompt(),
                 setting.getExpiredPrompt(),
                 setting.getToolPrompt(),
+                setting.botSystemPrompt(),
                 setting.getCompressionPrompt(),
                 setting.imageCaptionPrompt(),
                 setting.getUpdateTime() == null ? null : siteSettingService.formatDateTime(setting.getUpdateTime()));

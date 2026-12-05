@@ -15,6 +15,7 @@ public record SaveBotRequest(
         @NotBlank String platform,
         @Size(max = 64) String callbackToken,
         Map<String, String> credentials,
+        @Size(max = 8000) String systemPrompt,
         @NotEmpty @Size(max = 50) List<Long> channelIds,
         Boolean securityMode,
         Boolean enabled
