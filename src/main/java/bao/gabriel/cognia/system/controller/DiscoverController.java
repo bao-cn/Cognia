@@ -1,6 +1,7 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.security.SecurityUtils;
 import bao.gabriel.cognia.system.dto.discover.DiscoverChannelResponse;
@@ -32,9 +33,8 @@ public class DiscoverController {
     public ApiResponse<PageResult<DiscoverChannelResponse>> channels(
             @RequestParam(defaultValue = "featured") String tab,
             @RequestParam(defaultValue = "week") String period,
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "9") long size) {
-        return ApiResponse.success(discoverService.channels(tab, period, page, size, viewerId()));
+            @Valid PageQuery pageQuery) {
+        return ApiResponse.success(discoverService.channels(tab, period, pageQuery.getPage(), pageQuery.getSize(), viewerId()));
     }
 
     @GetMapping("/subscriptions")

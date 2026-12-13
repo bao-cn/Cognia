@@ -1,6 +1,7 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.security.SecurityUtils;
 import bao.gabriel.cognia.system.dto.issue.*;
@@ -23,10 +24,9 @@ public class IssueController {
             @PathVariable Long channelId,
             @RequestParam(defaultValue = "ALL") String status,
             @RequestParam(required = false) Long labelId,
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "20") long size) {
+            @Valid PageQuery pageQuery) {
         String filter = "ALL".equalsIgnoreCase(status) ? null : status;
-        return ApiResponse.success(issueService.page(channelId, SecurityUtils.getUserId(), filter, labelId, page, size));
+        return ApiResponse.success(issueService.page(channelId, SecurityUtils.getUserId(), filter, labelId, pageQuery.getPage(), pageQuery.getSize()));
     }
 
     @PostMapping

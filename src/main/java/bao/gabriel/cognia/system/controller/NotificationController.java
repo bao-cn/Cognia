@@ -1,11 +1,13 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.security.SecurityUtils;
 import bao.gabriel.cognia.system.dto.notification.NotificationResponse;
 import bao.gabriel.cognia.system.service.NotificationService;
 import bao.gabriel.cognia.system.service.NotificationSseService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
@@ -35,11 +37,10 @@ public class NotificationController {
 
     @GetMapping
     public ApiResponse<PageResult<NotificationResponse>> page(
-            @RequestParam(defaultValue = "1") @Min(1) long page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) long size,
+            @Valid PageQuery pageQuery,
             @RequestParam(defaultValue = "false") boolean unreadOnly) {
         Long userId = SecurityUtils.getUserId();
-        return ApiResponse.success(notificationService.page(userId, page, size, unreadOnly));
+        return ApiResponse.success(notificationService.page(userId, pageQuery.getPage(), pageQuery.getSize(), unreadOnly));
     }
 
     @GetMapping("/unread-count")

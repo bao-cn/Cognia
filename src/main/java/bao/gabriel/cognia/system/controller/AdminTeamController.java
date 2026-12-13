@@ -1,6 +1,8 @@
 package bao.gabriel.cognia.system.controller;
 
+import jakarta.validation.Valid;
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.system.dto.team.AdminTeamResponse;
 import bao.gabriel.cognia.system.service.AdminTeamService;
@@ -22,10 +24,9 @@ public class AdminTeamController {
 
     @GetMapping
     @PreAuthorize("hasAnyAuthority('team:read', 'user:read')")
-    public ApiResponse<PageResult<AdminTeamResponse>> page(@RequestParam(defaultValue = "1") long page,
-                                                           @RequestParam(defaultValue = "10") long size,
+    public ApiResponse<PageResult<AdminTeamResponse>> page(@Valid PageQuery pageQuery,
                                                            @RequestParam(required = false) String keyword) {
-        return ApiResponse.success(adminTeamService.page(page, size, keyword));
+        return ApiResponse.success(adminTeamService.page(pageQuery.getPage(), pageQuery.getSize(), keyword));
     }
 
     @DeleteMapping("/{id}")

@@ -1,9 +1,11 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.system.dto.audit.AuditLogResponse;
 import bao.gabriel.cognia.system.service.AuditService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
@@ -32,14 +34,13 @@ public class AuditController {
     @GetMapping
     @PreAuthorize("hasAnyAuthority('audit:read', 'settings:read')")
     public ApiResponse<PageResult<AuditLogResponse>> page(
-            @RequestParam(defaultValue = "1") @Min(1) long page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) long size,
+            @Valid PageQuery pageQuery,
             @RequestParam(required = false) String module,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end) {
-        return ApiResponse.success(auditService.page(page, size, module, status, keyword, start, end));
+        return ApiResponse.success(auditService.page(pageQuery.getPage(), pageQuery.getSize(), module, status, keyword, start, end));
     }
 
     @GetMapping("/modules")

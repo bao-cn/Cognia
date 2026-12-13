@@ -1,6 +1,7 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.security.SecurityUtils;
 import bao.gabriel.cognia.system.dto.feedback.FeedbackDetailResponse;
@@ -29,11 +30,10 @@ public class FeedbackController {
 
     @GetMapping("/admin/feedback")
     @PreAuthorize("hasAnyAuthority('feedback:read', 'settings:read')")
-    public ApiResponse<PageResult<FeedbackResponse>> page(@RequestParam(defaultValue = "1") long page,
-                                                         @RequestParam(defaultValue = "20") long size,
+    public ApiResponse<PageResult<FeedbackResponse>> page(@Valid PageQuery pageQuery,
                                                          @RequestParam(required = false) String type,
                                                          @RequestParam(required = false) String status) {
-        return ApiResponse.success(feedbackService.page(page, size, type, status));
+        return ApiResponse.success(feedbackService.page(pageQuery.getPage(), pageQuery.getSize(), type, status));
     }
 
     @GetMapping("/admin/feedback/{id}")

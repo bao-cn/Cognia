@@ -1,6 +1,7 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.ResultCode;
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.common.api.PageResult;
@@ -64,14 +65,12 @@ public class UserController {
     @GetMapping
     @PreAuthorize("hasAuthority('user:read')")
     public ApiResponse<PageResult<UserResponse>> list(
-            @RequestParam(defaultValue = "1") @Min(value = 1, message = "page 最小为 1") long page,
-            @RequestParam(defaultValue = "10") @Min(value = 1, message = "size 最小为 1")
-            @Max(value = 100, message = "size 最大为 100") long size,
+            @Valid PageQuery pageQuery,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @Min(value = 0, message = "状态只能为 0 或 1")
             @Max(value = 1, message = "状态只能为 0 或 1") Integer status,
             @RequestParam(required = false) Long roleId) {
-        return ApiResponse.success(userService.pageUsers(page, size, keyword, status, roleId));
+        return ApiResponse.success(userService.pageUsers(pageQuery.getPage(), pageQuery.getSize(), keyword, status, roleId));
     }
 
     @GetMapping("/me")

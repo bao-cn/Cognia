@@ -1,6 +1,8 @@
 package bao.gabriel.cognia.system.controller;
 
+import jakarta.validation.Valid;
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.system.dto.recycle.AdminRecycleBinResponse;
 import bao.gabriel.cognia.system.dto.recycle.RecycleChannelOption;
@@ -31,12 +33,11 @@ public class AdminRecycleBinController {
     @GetMapping
     @PreAuthorize("hasAnyAuthority('recycle:read', 'settings:read')")
     public ApiResponse<PageResult<AdminRecycleBinResponse>> page(
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "20") long size,
+            @Valid PageQuery pageQuery,
             @RequestParam(required = false) Long channelId,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String channelKeyword) {
-        return ApiResponse.success(recycleBinService.adminPage(page, size, channelId, keyword, channelKeyword));
+        return ApiResponse.success(recycleBinService.adminPage(pageQuery.getPage(), pageQuery.getSize(), channelId, keyword, channelKeyword));
     }
 
     @GetMapping("/channels")

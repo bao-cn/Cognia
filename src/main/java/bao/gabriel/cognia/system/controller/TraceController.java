@@ -1,6 +1,8 @@
 package bao.gabriel.cognia.system.controller;
 
+import jakarta.validation.Valid;
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.rag.service.ChatTraceService;
@@ -38,11 +40,10 @@ public class TraceController {
     @GetMapping
     @PreAuthorize("hasAnyAuthority('trace:read', 'settings:read')")
     public ApiResponse<PageResult<TraceSummaryResponse>> page(
-            @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "20") long size,
+            @Valid PageQuery pageQuery,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String keyword) {
-        return ApiResponse.success(chatTraceService.page(page, size, status, keyword));
+        return ApiResponse.success(chatTraceService.page(pageQuery.getPage(), pageQuery.getSize(), status, keyword));
     }
 
     @GetMapping("/{traceId}")

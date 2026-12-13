@@ -1,6 +1,7 @@
 package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
+import bao.gabriel.cognia.common.api.PageQuery;
 import bao.gabriel.cognia.common.api.PageResult;
 import bao.gabriel.cognia.system.dto.channel.DocumentChunkResponse;
 import bao.gabriel.cognia.system.entity.DocumentChunk;
@@ -158,14 +159,12 @@ public class ChannelController {
     @GetMapping("/{id}/documents/{documentId}/chunks")
     public ApiResponse<PageResult<DocumentChunkResponse>> documentChunks(@PathVariable Long id,
                                                                          @PathVariable Long documentId,
-                                                                         @RequestParam(defaultValue = "1") long page,
-                                                                         @RequestParam(defaultValue = "20") long size) {
+                                                                         @Valid PageQuery pageQuery) {
         if (!channelService.detail(id, SecurityUtils.getUserId()).canManage()) {
             throw bao.gabriel.cognia.common.exception.BusinessException.forbidden("没有权限查看分片");
         }
-        long safeSize = Math.min(Math.max(size, 1), 100);
         Page<DocumentChunk> result = documentChunkMapper.selectPage(
-                Page.of(Math.max(page, 1), safeSize),
+                Page.of(pageQuery.getPage(), pageQuery.getSize()),
                 new LambdaQueryWrapper<DocumentChunk>()
                         .eq(DocumentChunk::getDocumentId, documentId)
                         .orderByAsc(DocumentChunk::getChunkIndex));
