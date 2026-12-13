@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.rag.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.document.DocumentTextExtractor;
 import bao.gabriel.cognia.common.storage.UploadProgressListener;
 import bao.gabriel.cognia.common.exception.BusinessException;
@@ -88,7 +90,7 @@ public class ChatAttachmentServiceImpl implements ChatAttachmentService {
             };
             String owner = user.getUsername() == null ? String.valueOf(userId)
                     : user.getUsername().replaceAll("[^a-zA-Z0-9._-]", "_");
-            String key = "conv/" + owner + "/" + directory + "/" + UUID.randomUUID().toString().replace("-", "")
+            String key = "conv/" + owner + "/" + directory + "/" + IdGenerator.next()
                     + "." + extension;
             StoredObjectResponse stored = minioStorageService.uploadChatImage(file, key, UploadProgressListener.NOOP);
             return new ChatAttachmentResponse("IMAGE", name, mime, bytes.length, dataUrl, null,

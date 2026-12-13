@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.system.dto.model.OllamaPullStatusResponse;
 import bao.gabriel.cognia.system.dto.model.OllamaStatusResponse;
 import bao.gabriel.cognia.system.entity.ModelProvider;
@@ -70,7 +72,7 @@ public class OllamaServiceImpl implements OllamaService {
         if (provider == null) throw new IllegalStateException("尚未配置 Ollama 供应商");
         String name = model == null ? "" : model.trim();
         if (name.isBlank()) throw new IllegalArgumentException("模型名称不能为空");
-        String taskId = UUID.randomUUID().toString().replace("-", "");
+        String taskId = IdGenerator.next();
         Task task = new Task(taskId, name);
         tasks.put(taskId, task);
         Thread.ofVirtual().name("ollama-pull-" + taskId).start(() -> doPull(provider, task, insecure));

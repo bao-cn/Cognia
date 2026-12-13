@@ -1,17 +1,21 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.UpdatedEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_prompt_setting")
-public class PromptSetting {
+public class PromptSetting extends UpdatedEntity {
 
     public static final long SINGLETON_ID = 1L;
 
@@ -52,5 +56,4 @@ public class PromptSetting {
     private String compressionPrompt;
     private String imageCaptionPrompt;
     private Long updatedBy;
-    private LocalDateTime updateTime;
 }

@@ -1,11 +1,14 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.CreatedEntity;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -15,9 +18,10 @@ import java.time.LocalDateTime;
  * the database; the password column stores an AES-GCM ciphertext.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_site_setting")
-public class SiteSetting {
+public class SiteSetting extends CreatedEntity {
 
     public static final long SINGLETON_ID = 1L;
 
@@ -89,7 +93,6 @@ public class SiteSetting {
 
     private Long updatedBy;
     private LocalDateTime updatedAt;
-    private LocalDateTime createTime;
 
     public boolean registrationEnabled() {
         return Boolean.TRUE.equals(registrationEnabled);

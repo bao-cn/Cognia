@@ -1,9 +1,12 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -14,9 +17,10 @@ import java.time.LocalDateTime;
  * an existing one.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_legal_document")
-public class LegalDocument {
+public class LegalDocument extends BaseEntity {
 
     public static final String TYPE_PRIVACY = "PRIVACY";
     public static final String TYPE_TERMS = "TERMS";
@@ -37,7 +41,4 @@ public class LegalDocument {
 
     private Long updatedBy;
 
-    private LocalDateTime createTime;
-
-    private LocalDateTime updateTime;
 }

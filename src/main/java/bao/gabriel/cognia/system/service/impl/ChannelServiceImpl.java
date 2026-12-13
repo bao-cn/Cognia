@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.common.storage.UploadProgressListener;
 import bao.gabriel.cognia.rag.service.EmbeddingService;
@@ -350,7 +352,7 @@ public class ChannelServiceImpl implements ChannelService {
         boolean skipIngestion = markdownKind != null || asset;
         String key = base + "/" + (skipIngestion
                 ? safeObjectName(originalName, extension)
-                : UUID.randomUUID().toString().replace("-", "") + (extension.isEmpty() ? "" : "." + extension));
+                : IdGenerator.next() + (extension.isEmpty() ? "" : "." + extension));
         if (asset) {
             long duplicates = documentMapper.selectCount(new LambdaQueryWrapper<KbDocument>()
                     .eq(KbDocument::getChannelId, channelId)

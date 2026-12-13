@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.rag.service.trace;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -40,7 +42,7 @@ public class TraceRecorder {
     }
 
     public static String newTraceId() {
-        return "tr_" + UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+        return "tr_" + IdGenerator.next().substring(0, 24);
     }
 
     public String traceId() {

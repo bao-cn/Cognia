@@ -1,11 +1,14 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.UpdatedEntity;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -16,9 +19,10 @@ import java.time.LocalDateTime;
  * retrieval parameter.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_tool_setting")
-public class ToolSetting {
+public class ToolSetting extends UpdatedEntity {
 
     public static final long SINGLETON_ID = 1L;
 
@@ -32,7 +36,6 @@ public class ToolSetting {
     private Boolean webFetchEnabled;
     private Integer maxResults;
     private Long updatedBy;
-    private LocalDateTime updateTime;
 
     public boolean webSearchEnabled() {
         return Boolean.TRUE.equals(webSearchEnabled);

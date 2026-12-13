@@ -1,9 +1,12 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.CreatedEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -13,9 +16,10 @@ import java.time.LocalDateTime;
  * for authenticated mutating requests and by the scheduled task runner.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_audit_log")
-public class AuditLog {
+public class AuditLog extends CreatedEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -35,5 +39,4 @@ public class AuditLog {
     private String status;
     private String errorMessage;
     private Integer durationMs;
-    private LocalDateTime createTime;
 }

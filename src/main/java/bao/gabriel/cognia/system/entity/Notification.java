@@ -1,9 +1,12 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.CreatedEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -13,9 +16,10 @@ import java.time.LocalDateTime;
  * offline users can catch up (delivered = FALSE) and everyone keeps history.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_notification")
-public class Notification {
+public class Notification extends CreatedEntity {
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -29,7 +33,6 @@ public class Notification {
     private Boolean delivered;
     private LocalDateTime readTime;
     private LocalDateTime deliveredTime;
-    private LocalDateTime createTime;
 
     public boolean isRead() {
         return Boolean.TRUE.equals(readFlag);

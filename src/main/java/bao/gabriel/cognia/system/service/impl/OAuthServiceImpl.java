@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.security.LoginUser;
 import bao.gabriel.cognia.security.TokenService;
@@ -123,7 +125,7 @@ public class OAuthServiceImpl implements OAuthService {
         if (!isAbsoluteHttpUrl(effectiveRedirect)) {
             throw BusinessException.badRequest("回调地址无效，请检查登录方式配置");
         }
-        String state = UUID.randomUUID().toString().replace("-", "");
+        String state = IdGenerator.next();
         String payload = provider.getCode() + "|" + effectiveRedirect + "|"
                 + (bindUserId == null ? "" : bindUserId) + "|" + (intent == null ? "" : intent);
         redis.opsForValue().set(STATE_PREFIX + state, payload, Duration.ofMinutes(10));
@@ -221,7 +223,7 @@ public class OAuthServiceImpl implements OAuthService {
                     throw BusinessException.badRequest("第三方账户邮箱尚未验证，无法关联现有账户");
                 }
                 if (!existing.isEnabled()) throw BusinessException.badRequest("关联账户不可用");
-                String token = UUID.randomUUID().toString().replace("-", "");
+                String token = IdGenerator.next();
                 Map<String, String> ticket = new LinkedHashMap<>();
                 ticket.put("provider", provider.getCode());
                 ticket.put("subject", subject);
@@ -236,7 +238,7 @@ public class OAuthServiceImpl implements OAuthService {
         if (!provider.autoCreate() && !registration) throw BusinessException.badRequest("该账户尚未注册");
         String base = oauthUsernameBase(provider, email, username, subject);
         if (!userService.isUsernameAvailable(base)) {
-            String token = UUID.randomUUID().toString().replace("-", "");
+            String token = IdGenerator.next();
             Map<String, String> ticket = new LinkedHashMap<>();
             ticket.put("provider", provider.getCode());
             ticket.put("subject", subject);

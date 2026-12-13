@@ -1,11 +1,14 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -15,9 +18,10 @@ import java.time.LocalDateTime;
  * team; its public URL is /{ownerName}/{slug}.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("kb_channel")
-public class Channel {
+public class Channel extends BaseEntity {
 
     public static final String OWNER_USER = "USER";
     public static final String OWNER_TEAM = "TEAM";
@@ -50,8 +54,6 @@ public class Channel {
     private Boolean webSearchEnabled;
     private Boolean archived;
     private Boolean reembedding;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 
     public boolean isPublic() {
         return Boolean.TRUE.equals(isPublic);

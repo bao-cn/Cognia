@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.common.storage.UploadProgressListener;
 import bao.gabriel.cognia.system.dto.storage.StoredObjectResponse;
@@ -40,7 +42,7 @@ public class MinioStorageServiceImpl implements MinioStorageService {
     @Override
     public StoredObjectResponse uploadTemp(MultipartFile file, UploadProgressListener listener) {
         String extension = validateTempFile(file);
-        String key = "tmp/" + UUID.randomUUID().toString().replace("-", "")
+        String key = "tmp/" + IdGenerator.next()
                 + (extension.isEmpty() ? "" : "." + extension);
         return objectStorageService.uploadAtKey(file, key, contentType(file), listener);
     }

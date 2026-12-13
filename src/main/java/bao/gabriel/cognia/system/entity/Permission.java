@@ -1,6 +1,6 @@
 package bao.gabriel.cognia.system.entity;
 
-import bao.gabriel.cognia.common.entity.BaseEntity;
+import bao.gabriel.cognia.common.entity.SoftDeleteEntity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -16,7 +16,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 @TableName("sys_permission")
-public class Permission extends BaseEntity {
+public class Permission extends SoftDeleteEntity {
 
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;

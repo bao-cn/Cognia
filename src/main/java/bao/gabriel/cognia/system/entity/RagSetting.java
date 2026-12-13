@@ -1,18 +1,22 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.UpdatedEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_rag_setting")
-public class RagSetting {
+public class RagSetting extends UpdatedEntity {
 
     public static final long SINGLETON_ID = 1L;
 
@@ -44,7 +48,6 @@ public class RagSetting {
     private Long imageCaptionModelId;
     private String imageCaptionPrompt;
     private Long updatedBy;
-    private LocalDateTime updateTime;
 
     public int chunkSize() {
         return chunkSize == null ? 1200 : chunkSize;

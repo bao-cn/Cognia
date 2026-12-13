@@ -1,11 +1,14 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.CreatedEntity;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -15,9 +18,10 @@ import java.time.LocalDateTime;
  * admin console stores its version, URL and checksum.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_download_asset")
-public class DownloadAsset {
+public class DownloadAsset extends CreatedEntity {
 
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
@@ -51,5 +55,4 @@ public class DownloadAsset {
 
     private LocalDateTime updatedAt;
 
-    private LocalDateTime createTime;
 }

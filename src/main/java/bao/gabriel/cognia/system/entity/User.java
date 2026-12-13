@@ -1,6 +1,6 @@
 package bao.gabriel.cognia.system.entity;
 
-import bao.gabriel.cognia.common.entity.BaseEntity;
+import bao.gabriel.cognia.common.entity.SoftDeleteEntity;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 @TableName("sys_user")
-public class User extends BaseEntity {
+public class User extends SoftDeleteEntity {
 
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
@@ -52,6 +52,8 @@ public class User extends BaseEntity {
     private String socialLinks;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String readme;
+
+    private String remark;
 
     /**
      * Whether the contribution panel is visible to other users.

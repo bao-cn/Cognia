@@ -1,17 +1,21 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.CreatedEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_metric_event")
-public class MetricEvent {
+public class MetricEvent extends CreatedEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String eventType;
@@ -36,5 +40,4 @@ public class MetricEvent {
     private Integer rerankDurationMs;
     private Integer promptCacheHitTokens;
     private Integer promptCacheMissTokens;
-    private LocalDateTime createTime;
 }

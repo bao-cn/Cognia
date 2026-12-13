@@ -1,17 +1,21 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("kb_issue")
-public class Issue {
+public class Issue extends BaseEntity {
     public static final String OPEN = "OPEN";
     public static final String CLOSED = "CLOSED";
 
@@ -24,8 +28,6 @@ public class Issue {
     private String status;
     private Long authorId;
     private Long assigneeId;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
     private LocalDateTime closedAt;
 
     public boolean open() { return OPEN.equals(status); }

@@ -1,19 +1,23 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.BaseEntity;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_model_config")
-public class ModelConfig {
+public class ModelConfig extends BaseEntity {
 
     public static final String TYPE_CHAT = "CHAT";
     public static final String TYPE_EMBEDDING = "EMBEDDING";
@@ -42,8 +46,6 @@ public class ModelConfig {
     /** JSON array of {"label":"low","value":"low"} reasoning presets. */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String reasoningLevels;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 
     public static final int DEFAULT_CONTEXT_WINDOW = 32000;
     public static final int DEFAULT_MAX_OUTPUT_TOKENS = 4096;

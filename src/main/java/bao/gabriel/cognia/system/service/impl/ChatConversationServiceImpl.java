@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.system.dto.chat.ConversationDetailResponse;
@@ -85,7 +87,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
             return existing;
         }
         ChatConversation conversation = new ChatConversation();
-        conversation.setPublicId(UUID.randomUUID().toString().replace("-", ""));
+        conversation.setPublicId(IdGenerator.next());
         conversation.setUserId(userId);
         conversation.setTitle(title(firstMessage));
         conversation.setModelId(modelId);
@@ -225,7 +227,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
             throw BusinessException.badRequest("分叉位置无效");
         }
         ChatConversation conversation = new ChatConversation();
-        conversation.setPublicId(UUID.randomUUID().toString().replace("-", ""));
+        conversation.setPublicId(IdGenerator.next());
         String baseTitle = source.getTitle() == null ? "新对话" : source.getTitle();
         String suffix = " · 分支";
         conversation.setTitle(baseTitle.length() + suffix.length() <= 60
