@@ -32,31 +32,24 @@ export function Hero() {
 
       <div className="container-page relative">
         <div className="mx-auto flex max-w-[860px] flex-col items-center text-center">
-          <div className="animate-rise inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-3.5 py-1.5 text-[10px] font-medium tracking-[0.14em] text-white/45">
-            <span className="relative flex size-1.5">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-300/70" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-emerald-300" />
-            </span>
-            PREVIEW · {siteConfig.version}
-            <span className="h-3 w-px bg-white/10" />
-            <span className="text-white/30">仍在快速迭代</span>
+          <div className="inline-flex items-center gap-2 font-mono text-[12px] font-medium uppercase leading-none tracking-[0.22em] text-white/45">
+            <svg data-v-922443ab="" viewBox="0 0 24 24" className="size-3 -translate-y-px" aria-hidden="true"><path data-v-922443ab="" d="M9 6C10.53 9.82 13.68 12.97 17.5 14.5C13.68 16.03 10.53 19.18 9 23C7.47 19.18 4.32 16.03 0.5 14.5C4.32 12.97 7.47 9.82 9 6Z" fill="#c7d7ff"></path><path data-v-922443ab="" d="M19.5 1C20.22 2.8 21.7 4.28 23.5 5C21.7 5.72 20.22 7.2 19.5 9C18.78 7.2 17.3 5.72 15.5 5C17.3 4.28 18.78 2.8 19.5 1Z" fill="#a6c2ff" opacity=".7"></path></svg>
+            <span className="text-white/30">预览版</span>
           </div>
 
           <h1 className="mt-7 text-balance text-[40px] font-medium leading-[1.12] tracking-[-0.045em] text-white sm:text-[64px] lg:text-[76px]">
-            <span className="block overflow-hidden pb-[0.08em]">
-              <span className="hero-line block">开源的 RAG 知识库</span>
+            <span className="block overflow-hidden pb-[0.1em]">
+              <span className="hero-line block">Cognia</span>
             </span>
-            <span className="block overflow-hidden pb-[0.08em]">
+            <span className="block overflow-hidden pb-[0.1em] mt-[0.1em]">
               <span className="hero-line text-gradient block" style={{ animationDelay: "110ms" }}>
-                让知识在频道里生长
+                知识，以团队的方式生长
               </span>
             </span>
           </h1>
 
           <p className="animate-rise-late mt-6 max-w-[620px] text-balance text-[14px] leading-7 text-white/55 sm:text-[16px] sm:leading-8">
-            Cognia 把文档、检索与问答放进同一个频道。上传资料，
-            <span className="whitespace-nowrap">自动解析和向量化</span>；用自然语言提问，
-            <span className="text-white/65">每个回答都有出处</span>。团队、高校与个人都能自托管。
+            为年轻团队、高校组织与新兴企业而生的 RAG 知识系统<br></br>没有组织树，加入团队，频道自然汇聚知识；公开频道还会被更多伙伴看见和订阅
           </p>
 
           <div className="animate-rise-late mt-8 flex w-full flex-col items-center justify-center gap-3 sm:flex-row">
@@ -71,6 +64,15 @@ export function Hero() {
               <ArrowUpRight className="size-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-70" />
             </a>
             <a
+              href="https://app.dooper.top/"
+              target="_blank"
+              rel="noreferrer"
+              className="btn-shine group relative inline-flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-full bg-white px-6 text-[13px] font-medium text-black shadow-[0_0_36px_-8px_rgba(168,192,255,0.7)] transition hover:bg-white/90 sm:w-auto"
+            >
+              访问 Demo (demo/demo@123)
+              <ArrowUpRight className="size-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-70" />
+            </a>
+            <a
               href="#features"
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.025] px-6 text-[13px] font-medium text-white/65 transition hover:bg-white/[0.06] hover:text-white sm:w-auto"
             >
@@ -78,13 +80,6 @@ export function Hero() {
             </a>
           </div>
 
-          <div className="animate-rise-late mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[10px] text-white/35">
-            {["MIT License", "Docker Compose 自托管", "OpenAI 兼容 · Ollama", "回答带引用"].map((item) => (
-              <span key={item} className="inline-flex items-center gap-1.5">
-                <Check className="size-2.5 text-emerald-300/60" /> {item}
-              </span>
-            ))}
-          </div>
         </div>
 
         <div className="animate-rise-late relative mx-auto mt-14 max-w-[1120px] sm:mt-16">
