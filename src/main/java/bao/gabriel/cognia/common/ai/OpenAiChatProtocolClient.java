@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.common.ai;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.system.entity.ModelProvider;
 import bao.gabriel.cognia.system.service.ModelConfigService.ResolvedModel;
@@ -32,7 +34,6 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
 
     private static final String PATH = "/chat/completions";
     private static final String FAILED = "请求模型服务失败：";
-    private static final int MAX_ERROR_BYTES = 8192;
 
     private final OpenAiCompatibleClient client;
 
@@ -56,7 +57,7 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
             // tracing hooks must never break the stream
         }
         HttpResponse<InputStream> response = client.stream(model.baseUrl(), PATH, model.apiKey(), body);
-        ensureSuccess(response);
+        ProtocolClientSupport.ensureSuccess(response, client);
         return readStream(response.body(), mapper, listener);
     }
 
@@ -73,9 +74,9 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
             body.set("tools", request.tools());
             body.put("tool_choice", "auto");
         }
-        mergeExtraBody(body, request.extraBodyJson(), mapper);
+        ProtocolClientSupport.mergeExtraBody(body, request.extraBodyJson(), mapper);
         if (request.extraBodyJson() == null || request.extraBodyJson().isBlank()) {
-            mergeExtraBody(body, model.extraBody(), mapper);
+            ProtocolClientSupport.mergeExtraBody(body, model.extraBody(), mapper);
         }
         return body;
     }
@@ -114,7 +115,7 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                String payload = dataPayload(line);
+                String payload = ProtocolClientSupport.dataPayload(line);
                 if (payload == null || payload.isEmpty()) {
                     continue;
                 }
@@ -187,7 +188,7 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
                 continue;
             }
             ObjectNode node = mapper.createObjectNode();
-            node.put("id", call.id.isBlank() ? "call_" + UUID.randomUUID().toString().replace("-", "") : call.id);
+            node.put("id", call.id.isBlank() ? "call_" + IdGenerator.next() : call.id);
             node.put("type", "function");
             ObjectNode function = node.putObject("function");
             function.put("name", call.name);
@@ -197,44 +198,7 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
         return result;
     }
 
-    private void mergeExtraBody(ObjectNode body, String json, ObjectMapper mapper) {
-        if (json == null || json.isBlank()) {
-            return;
-        }
-        try {
-            JsonNode extra = mapper.readTree(json);
-            if (extra.isObject()) {
-                extra.fields().forEachRemaining(entry -> body.set(entry.getKey(), entry.getValue()));
-            }
-        } catch (Exception ex) {
-            log.warn("Ignoring invalid extra body JSON: {}", ex.getMessage());
-        }
-    }
-
-    private void ensureSuccess(HttpResponse<InputStream> response) {
-        if (response.statusCode() >= 200 && response.statusCode() < 300) {
-            return;
-        }
-        throw BusinessException.badRequest(client.describeError(response.statusCode(), readBounded(response.body())));
-    }
-
-    private String readBounded(InputStream stream) {
-        if (stream == null) {
-            return "";
-        }
-        try (InputStream in = stream) {
-            return new String(in.readNBytes(MAX_ERROR_BYTES), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            return "";
-        }
-    }
-
     /** Returns the payload of an SSE {@code data:} line, {@code null} otherwise. */
-    private String dataPayload(String line) {
-        String trimmed = line == null ? "" : line.trim();
-        return trimmed.startsWith("data:") ? trimmed.substring(5).trim() : null;
-    }
-
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }

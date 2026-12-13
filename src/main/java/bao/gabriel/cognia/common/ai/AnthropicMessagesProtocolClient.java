@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.common.ai;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.system.entity.ModelProvider;
 import bao.gabriel.cognia.system.service.ModelConfigService.ResolvedModel;
@@ -37,7 +39,6 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
     private static final String PATH = "/messages";
     private static final String FAILED = "请求模型服务失败：";
     private static final String ANTHROPIC_VERSION = "2023-06-01";
-    private static final int MAX_ERROR_BYTES = 8192;
 
     private final OpenAiCompatibleClient client;
 
@@ -61,7 +62,7 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
             // tracing hooks must never break the stream
         }
         HttpResponse<InputStream> response = client.stream(model.baseUrl(), PATH, model.apiKey(), body, headers(model.apiKey()));
-        ensureSuccess(response);
+        ProtocolClientSupport.ensureSuccess(response, client);
         return readStream(response.body(), mapper, listener);
     }
 
@@ -97,9 +98,9 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
         if (request.includeTools() && request.tools() != null && !request.tools().isEmpty()) {
             body.set("tools", convertTools(request.tools(), mapper));
         }
-        mergeExtraBody(body, request.extraBodyJson(), mapper);
+        ProtocolClientSupport.mergeExtraBody(body, request.extraBodyJson(), mapper);
         if (request.extraBodyJson() == null || request.extraBodyJson().isBlank()) {
-            mergeExtraBody(body, model.extraBody(), mapper);
+            ProtocolClientSupport.mergeExtraBody(body, model.extraBody(), mapper);
         }
         return body;
     }
@@ -200,7 +201,7 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
                 JsonNode function = call.path("function");
                 String id = call.path("id").asText("");
                 if (id.isBlank()) {
-                    id = "toolu_" + UUID.randomUUID().toString().replace("-", "");
+                    id = "toolu_" + IdGenerator.next();
                 }
                 ObjectNode toolUse = mapper.createObjectNode();
                 toolUse.put("type", "tool_use");
@@ -315,7 +316,7 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
             case "content_block_start" -> startBlock(state, node);
             case "content_block_delta" -> delta(state, node, listener);
             case "message_stop" -> state.done = true;
-            case "error" -> throw BusinessException.badRequest("模型服务返回错误：" + errorMessage(node));
+            case "error" -> throw BusinessException.badRequest("模型服务返回错误：" + ProtocolClientSupport.errorMessage(node));
             default -> {
                 // message_start / message_delta / content_block_stop / ping
             }
@@ -370,7 +371,7 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
                 continue;
             }
             ObjectNode node = mapper.createObjectNode();
-            node.put("id", call.id.isBlank() ? "toolu_" + UUID.randomUUID().toString().replace("-", "") : call.id);
+            node.put("id", call.id.isBlank() ? "toolu_" + IdGenerator.next() : call.id);
             node.put("type", "function");
             ObjectNode function = node.putObject("function");
             function.put("name", call.name);
@@ -396,43 +397,6 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
             return parsed != null && parsed.isObject() ? parsed : mapper.createObjectNode();
         } catch (Exception ex) {
             return mapper.createObjectNode();
-        }
-    }
-
-    private String errorMessage(JsonNode node) {
-        String message = node.path("error").path("message").asText("");
-        return message.isEmpty() ? "模型服务返回错误" : message;
-    }
-
-    private void mergeExtraBody(ObjectNode body, String json, ObjectMapper mapper) {
-        if (json == null || json.isBlank()) {
-            return;
-        }
-        try {
-            JsonNode extra = mapper.readTree(json);
-            if (extra.isObject()) {
-                extra.fields().forEachRemaining(entry -> body.set(entry.getKey(), entry.getValue()));
-            }
-        } catch (Exception ex) {
-            log.warn("Ignoring invalid extra body JSON: {}", ex.getMessage());
-        }
-    }
-
-    private void ensureSuccess(HttpResponse<InputStream> response) {
-        if (response.statusCode() >= 200 && response.statusCode() < 300) {
-            return;
-        }
-        throw BusinessException.badRequest(client.describeError(response.statusCode(), readBounded(response.body())));
-    }
-
-    private String readBounded(InputStream stream) {
-        if (stream == null) {
-            return "";
-        }
-        try (InputStream in = stream) {
-            return new String(in.readNBytes(MAX_ERROR_BYTES), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            return "";
         }
     }
 

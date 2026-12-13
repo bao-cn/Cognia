@@ -33,7 +33,6 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
 
     private static final String PATH = "/responses";
     private static final String FAILED = "请求模型服务失败：";
-    private static final int MAX_ERROR_BYTES = 8192;
 
     private final OpenAiCompatibleClient client;
 
@@ -57,7 +56,7 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
             // tracing hooks must never break the stream
         }
         HttpResponse<InputStream> response = client.stream(model.baseUrl(), PATH, model.apiKey(), body);
-        ensureSuccess(response);
+        ProtocolClientSupport.ensureSuccess(response, client);
         return readStream(response.body(), mapper, listener);
     }
 
@@ -79,9 +78,9 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
             body.set("tools", convertTools(request.tools(), mapper));
             body.put("tool_choice", "auto");
         }
-        mergeExtraBody(body, request.extraBodyJson(), mapper);
+        ProtocolClientSupport.mergeExtraBody(body, request.extraBodyJson(), mapper);
         if (request.extraBodyJson() == null || request.extraBodyJson().isBlank()) {
-            mergeExtraBody(body, model.extraBody(), mapper);
+            ProtocolClientSupport.mergeExtraBody(body, model.extraBody(), mapper);
         }
         return body;
     }
@@ -271,8 +270,8 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
             }
             case "response.output_item.done" -> addFunctionCall(state, node.path("item"), mapper);
             case "response.completed" -> state.done = true;
-            case "error" -> throw BusinessException.badRequest("模型服务返回错误：" + errorMessage(node));
-            case "response.failed" -> throw BusinessException.badRequest("模型服务返回错误：" + errorMessage(node));
+            case "error" -> throw BusinessException.badRequest("模型服务返回错误：" + ProtocolClientSupport.errorMessage(node));
+            case "response.failed" -> throw BusinessException.badRequest("模型服务返回错误：" + ProtocolClientSupport.errorMessage(node));
             default -> {
                 // ping / in_progress / unknown events are ignored
             }
@@ -295,46 +294,6 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
         String arguments = item.path("arguments").asText("");
         function.put("arguments", arguments.isBlank() ? "{}" : arguments);
         state.toolCalls.add(call);
-    }
-
-    private String errorMessage(JsonNode node) {
-        String message = node.path("error").path("message").asText("");
-        if (message.isEmpty()) {
-            message = node.path("message").asText("");
-        }
-        return message.isEmpty() ? "模型服务返回错误" : message;
-    }
-
-    private void mergeExtraBody(ObjectNode body, String json, ObjectMapper mapper) {
-        if (json == null || json.isBlank()) {
-            return;
-        }
-        try {
-            JsonNode extra = mapper.readTree(json);
-            if (extra.isObject()) {
-                extra.fields().forEachRemaining(entry -> body.set(entry.getKey(), entry.getValue()));
-            }
-        } catch (Exception ex) {
-            log.warn("Ignoring invalid extra body JSON: {}", ex.getMessage());
-        }
-    }
-
-    private void ensureSuccess(HttpResponse<InputStream> response) {
-        if (response.statusCode() >= 200 && response.statusCode() < 300) {
-            return;
-        }
-        throw BusinessException.badRequest(client.describeError(response.statusCode(), readBounded(response.body())));
-    }
-
-    private String readBounded(InputStream stream) {
-        if (stream == null) {
-            return "";
-        }
-        try (InputStream in = stream) {
-            return new String(in.readNBytes(MAX_ERROR_BYTES), StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            return "";
-        }
     }
 
     private String plainText(JsonNode content) {
