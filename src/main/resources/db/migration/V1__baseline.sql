@@ -1,5 +1,7 @@
--- Cognia RBAC schema (PostgreSQL)
--- The application is idempotent: every statement can be executed on each boot.
+-- Cognia baseline schema (PostgreSQL).
+-- Applied once by Flyway for a fresh database.
+
+CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE IF NOT EXISTS sys_user
 (
@@ -18,8 +20,6 @@ CREATE TABLE IF NOT EXISTS sys_user
     is_deleted      BOOLEAN      NOT NULL DEFAULT FALSE,
     remark          VARCHAR(255)
 );
-
-ALTER TABLE sys_user ALTER COLUMN password DROP NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_sys_user_username
     ON sys_user (username) WHERE is_deleted = FALSE;
@@ -1281,7 +1281,7 @@ ALTER TABLE sys_ingestion_setting ADD COLUMN IF NOT EXISTS alert_role_code VARCH
 INSERT INTO sys_ingestion_setting (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 
 -- ANN indexes are created by VectorIndexService after backfill; these statements
--- are intentionally not in schema.sql because CREATE INDEX CONCURRENTLY cannot
+-- are intentionally not in the baseline because CREATE INDEX CONCURRENTLY cannot
 -- run inside the Spring SQL init transaction.
 
 ALTER TABLE kb_channel ADD COLUMN IF NOT EXISTS reembedding BOOLEAN NOT NULL DEFAULT FALSE;

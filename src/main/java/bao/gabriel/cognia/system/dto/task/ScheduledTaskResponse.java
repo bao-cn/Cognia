@@ -2,7 +2,7 @@ package bao.gabriel.cognia.system.dto.task;
 
 /**
  * Console view of a preset scheduled task. Task types are seeded by
- * schema.sql; only their parameters are editable.
+ * Flyway baseline; only their parameters are editable.
  */
 public record ScheduledTaskResponse(
         Long id,

@@ -113,7 +113,7 @@ pnpm install
 pnpm dev
 ```
 
-应用地址为 <http://localhost:5173>，Vite 会把 `/api` 代理到 `http://localhost:8080`。后端启动时会自动执行 `src/main/resources/db/schema.sql`，无需手动建表。
+应用地址为 <http://localhost:5173>，Vite 会把 `/api` 代理到 `http://localhost:8080`。后端启动时会自动执行 `src/main/resources/db/migration` 中的 Flyway 迁移，无需手动建表。
 
 ## 功能
 
@@ -218,7 +218,7 @@ src/main/java/bao/gabriel/cognia/
   rag/       模型、检索、对话、工具、缓存、反馈、文档处理队列
   security/  JWT、会话、权限、Turnstile
   common/    响应封装、异常、加密、文档解析、OCR、切片
-src/main/resources/db/schema.sql   幂等数据库结构
+src/main/resources/db/migration    Flyway 数据库迁移
 cognia-ui/                         Vue 3 应用与桌面端打包
 cognia-web/                        Next.js 产品宣传页（静态导出）
 docs/                              API 参考与截图

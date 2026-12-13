@@ -20,11 +20,12 @@ spring:
       minimum-idle: 2
       connection-timeout: 30000
 
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:db/schema.sql
-      continue-on-error: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 1
+    validate-on-migrate: true
 
   # Object storage uploads pass through the backend; keep the servlet limits in
   # sync with the per-connection maximum (512 MB) configured in the console.

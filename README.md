@@ -113,7 +113,7 @@ pnpm install
 pnpm dev
 ```
 
-The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhost:8080`. The backend applies `src/main/resources/db/schema.sql` on startup, so no manual migration is required.
+The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhost:8080`. The backend applies Flyway migrations from `src/main/resources/db/migration` on startup, so no manual migration is required.
 
 ## Features
 
@@ -219,7 +219,7 @@ src/main/java/bao/gabriel/cognia/
   rag/        models, retrieval, chat, tools, cache, feedback, ingestion queue
   security/   JWT, sessions, permissions, Turnstile
   common/     API envelope, exceptions, crypto, document parsing, OCR, chunking
-src/main/resources/db/schema.sql   idempotent database schema
+src/main/resources/db/migration    Flyway database migrations
 cognia-ui/                         Vue 3 app and desktop packaging
 cognia-web/                        Next.js marketing site (static export)
 docs/                              API reference and screenshots
