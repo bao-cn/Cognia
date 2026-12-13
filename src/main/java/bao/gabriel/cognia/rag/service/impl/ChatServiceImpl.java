@@ -1,5 +1,10 @@
 package bao.gabriel.cognia.rag.service.impl;
 
+import bao.gabriel.cognia.rag.service.ChatEventFactory;
+import bao.gabriel.cognia.rag.service.ChatToolLoop;
+import bao.gabriel.cognia.rag.service.ChatUsage;
+import bao.gabriel.cognia.rag.service.ChatMetricsRecorder;
+
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
 import bao.gabriel.cognia.common.ai.StreamingTextSanitizer;
 import bao.gabriel.cognia.rag.dto.CitationSource;
@@ -68,7 +73,6 @@ import java.util.concurrent.locks.ReentrantLock;
 @RequiredArgsConstructor
 public class ChatServiceImpl implements ChatService {
 
-    private static final int MAX_TOOL_ROUNDS = 6;
     private static final String HIT_NONE = "NONE";
     private static final String HIT_SEMANTIC = "SEMANTIC";
     private static final String HIT_RETRIEVAL = "RETRIEVAL";
@@ -92,6 +96,9 @@ public class ChatServiceImpl implements ChatService {
     private final MinioStorageService storageService;
     private final ObjectMapper mapper = new ObjectMapper();
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
+    private final ChatEventFactory eventFactory;
+    private final ChatMetricsRecorder metricsRecorder;
+    private final ChatToolLoop chatToolLoop;
     /**
      * Per-key locks preventing a cache stampede for identical questions. Keys are
      * cache keys (scope + normalized query).
@@ -121,12 +128,9 @@ public class ChatServiceImpl implements ChatService {
         long metricRerankMs = 0L;
         String metricRerankError = null;
         long metricRetrievalMs = 0L;
-        int metricLlmRounds = 0;
+        ChatUsage usage = new ChatUsage();
         int metricInputTokens = 0;
         int metricOutputTokens = 0;
-        int metricPromptCacheHitTokens = 0;
-        int metricPromptCacheMissTokens = 0;
-        int metricCompletionTokens = 0;
         boolean metricRefused = false;
         String metricStatus = "SUCCESS";
         String metricErrorType = null;
@@ -186,12 +190,12 @@ public class ChatServiceImpl implements ChatService {
                                 attachmentsJson(attachments));
                 }
             }
-            send(emitter, event("start").put("model", model.modelId())
+            eventFactory.send(emitter, eventFactory.event("start").put("model", model.modelId())
                     .put("provider", model.providerName()).put("supportsTools", model.supportsTools())
                     .put("supportsVision", model.supportsVision())
                     .put("conversationId", conversationPublicId));
             if (trace != null) {
-                send(emitter, event("trace").put("traceId", trace.traceId()));
+                eventFactory.send(emitter, eventFactory.event("trace").put("traceId", trace.traceId()));
             }
 
             ragCacheService.recordRequest();
@@ -203,33 +207,14 @@ public class ChatServiceImpl implements ChatService {
             String cacheKey = StringUtils.hasText(lastUser)
                     ? ragCacheService.cacheKey(scopeHash, lastUser) : scopeHash;
 
-            float[] queryVector = null;
-            List<RetrievedChunk> chunks = null;
-            String hitType = HIT_NONE;
-            double similarity = 0;
-            String cachedAnswer = null;
-            String cachedContextJson = "[]";
-
-            if (StringUtils.hasText(lastUser)) {
-                if (semanticEnabled) {
-                    queryVector = embedOrNull(lastUser);
-                    RagCacheService.SemanticHit hit = queryVector == null ? null
-                            : ragCacheService.findSemantic(scopeHash, lastUser, queryVector, setting);
-                    if (hit != null) {
-                        hitType = HIT_SEMANTIC;
-                        similarity = hit.similarity();
-                        cachedAnswer = hit.answer();
-                        cachedContextJson = hit.contextJson();
-                    }
-                }
-                if (HIT_NONE.equals(hitType) && retrievalEnabled) {
-                    RagCacheService.RetrievalHit hit = ragCacheService.findRetrieval(scopeHash, lastUser, setting);
-                    if (hit != null) {
-                        hitType = HIT_RETRIEVAL;
-                        chunks = hit.chunks();
-                    }
-                }
-            }
+            float[] queryVector = semanticEnabled && StringUtils.hasText(lastUser)
+                    ? embedOrNull(lastUser) : null;
+            CacheLookup lookup = lookupCache(lastUser, semanticEnabled, retrievalEnabled, scopeHash, queryVector, setting);
+            List<RetrievedChunk> chunks = lookup.chunks();
+            String hitType = lookup.hitType();
+            double similarity = lookup.similarity();
+            String cachedAnswer = lookup.answer();
+            String cachedContextJson = lookup.contextJson();
 
             // Stampede protection: on a miss, serialize identical questions and
             // re-check once the lock is held (another request may have filled it).
@@ -237,23 +222,12 @@ public class ChatServiceImpl implements ChatService {
             if (HIT_NONE.equals(hitType) && cacheActive && StringUtils.hasText(lastUser)) {
                 stampedeLock = cacheLocks.computeIfAbsent(cacheKey, key -> new ReentrantLock());
                 stampedeLock.lock();
-                if (semanticEnabled && queryVector != null) {
-                    RagCacheService.SemanticHit hit =
-                            ragCacheService.findSemantic(scopeHash, lastUser, queryVector, setting);
-                    if (hit != null) {
-                        hitType = HIT_SEMANTIC;
-                        similarity = hit.similarity();
-                        cachedAnswer = hit.answer();
-                        cachedContextJson = hit.contextJson();
-                    }
-                }
-                if (HIT_NONE.equals(hitType) && retrievalEnabled) {
-                    RagCacheService.RetrievalHit hit = ragCacheService.findRetrieval(scopeHash, lastUser, setting);
-                    if (hit != null) {
-                        hitType = HIT_RETRIEVAL;
-                        chunks = hit.chunks();
-                    }
-                }
+                lookup = lookupCache(lastUser, semanticEnabled, retrievalEnabled, scopeHash, queryVector, setting);
+                chunks = lookup.chunks();
+                hitType = lookup.hitType();
+                similarity = lookup.similarity();
+                cachedAnswer = lookup.answer();
+                cachedContextJson = lookup.contextJson();
             }
 
             if (trace != null) {
@@ -272,13 +246,13 @@ public class ChatServiceImpl implements ChatService {
                     trace.stage("done", System.nanoTime(), "SUCCESS");
                     chatTraceService.finish(trace, "SUCCESS", cachedAnswer);
                 }
-                send(emitter, cacheEvent(hitType, similarity, cacheKey));
+                eventFactory.send(emitter, cacheEvent(hitType, similarity, cacheKey));
                 List<CitationSource> cachedCitations = usedCitations(
                         citationsFromJson(cachedContextJson), cachedAnswer);
-                send(emitter, citationsEvent(cachedCitations));
+                eventFactory.send(emitter, citationsEvent(cachedCitations));
                 // Cached answers do not build a prompt, but the client still
                 // expects a context event for its usage ring.
-                send(emitter, contextEvent(emptyContext(model, setting)));
+                eventFactory.send(emitter, contextEvent(emptyContext(model, setting)));
                 Long cachedMessageId = null;
                 if (conversation != null) {
                     cachedMessageId = conversationService.append(conversationPublicId, userId, "assistant",
@@ -292,7 +266,7 @@ public class ChatServiceImpl implements ChatService {
                 metricOutputTokens = estimateTokens(cachedAnswer);
                 metricRefused = isRefusal(cachedAnswer);
                 streamCachedAnswer(emitter, cachedAnswer);
-                send(emitter, doneEvent(hitType, similarity, cacheKey, cachedMessageId));
+                eventFactory.send(emitter, eventFactory.doneEvent(hitType, similarity, cacheKey, cachedMessageId));
                 emitter.complete();
                 return;
             }
@@ -302,7 +276,7 @@ public class ChatServiceImpl implements ChatService {
             } else {
                 ragCacheService.recordHit(hitType);
             }
-            send(emitter, cacheEvent(hitType, similarity, cacheKey));
+            eventFactory.send(emitter, cacheEvent(hitType, similarity, cacheKey));
 
             // Resolve retrieval chunks once: cached chunks skip the embedding and
             // vector search entirely, a miss is written back asynchronously.
@@ -346,7 +320,7 @@ public class ChatServiceImpl implements ChatService {
 
             List<CitationSource> sources = citations(chunks);
             List<CitationSource> allSources = new ArrayList<>(sources);
-            send(emitter, citationsEvent(allSources));
+            eventFactory.send(emitter, citationsEvent(allSources));
             long promptStart = System.nanoTime();
             String knowledge = knowledgeBlock(chunks);
             ArrayNode messages = buildMessages(request, userId, knowledge, conversationPublicId);
@@ -356,7 +330,7 @@ public class ChatServiceImpl implements ChatService {
             bao.gabriel.cognia.system.entity.PromptSetting promptSetting = promptSettingService.getSetting();
             ContextWindowManager.Prepared prepared = contextWindowManager.prepare(messages, model,
                     setting.contextCompressionThreshold(), promptSetting.getCompressionPrompt());
-            send(emitter, contextEvent(prepared));
+            eventFactory.send(emitter, contextEvent(prepared));
             if (trace != null) {
                 trace.stage("prompt", promptStart, "SUCCESS");
                 tracePrompt(trace, messages, prepared, promptSetting, model);
@@ -367,96 +341,13 @@ public class ChatServiceImpl implements ChatService {
             boolean webFetchTool = webAccessAllowed(setting, request) && toolSettingService.webFetchEnabled();
             boolean toolsAvailable = model.supportsTools() && webToolsEnabled(request)
                     && (webSearchTool || webFetchTool);
-            StringBuilder answer = new StringBuilder();
-            StringBuilder reasoning = new StringBuilder();
-            java.util.Set<String> seenToolCalls = new java.util.HashSet<>();
-            boolean truncated = false;
-            for (int round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-                boolean includeTools = toolsAvailable && round < MAX_TOOL_ROUNDS;
-                if (round == MAX_TOOL_ROUNDS && toolsAvailable) {
-                    ObjectNode finalInstruction = messages.addObject();
-                    finalInstruction.put("role", "system");
-                    finalInstruction.put("content",
-                            "工具调用阶段已结束。请停止调用工具，基于以上检索结果直接给出简洁、完整的最终回答。");
-                }
-                long llmStart = System.nanoTime();
-                metricLlmRounds++;
-                StreamOutcome outcome = streamCompletion(model, messages, effort, emitter, includeTools,
-                        webSearchTool, webFetchTool, trace);
-                if (trace != null) {
-                    trace.stage("llm.round" + round, llmStart, "SUCCESS");
-                }
-                reasoning.append(outcome.reasoning());
-                if (outcome.promptCacheHitTokens() != null) {
-                    metricPromptCacheHitTokens += outcome.promptCacheHitTokens();
-                }
-                if (outcome.promptCacheMissTokens() != null) {
-                    metricPromptCacheMissTokens += outcome.promptCacheMissTokens();
-                }
-                if (outcome.completionTokens() != null) {
-                    metricCompletionTokens += outcome.completionTokens();
-                }
-                if (trace != null && (outcome.promptCacheHitTokens() != null
-                        || outcome.promptCacheMissTokens() != null)) {
-                    trace.put("llm", "usage", java.util.Map.of(
-                            "promptTokens", outcome.promptTokens() == null ? 0 : outcome.promptTokens(),
-                            "completionTokens", outcome.completionTokens() == null ? 0 : outcome.completionTokens(),
-                            "promptCacheHitTokens", outcome.promptCacheHitTokens() == null ? 0 : outcome.promptCacheHitTokens(),
-                            "promptCacheMissTokens", outcome.promptCacheMissTokens() == null ? 0 : outcome.promptCacheMissTokens()));
-                }
-                if (outcome.toolCalls().isEmpty()) {
-                    answer.append(outcome.content());
-                    break;
-                }
-                if (round == MAX_TOOL_ROUNDS) {
-                    truncated = true;
-                    break;
-                }
-                ObjectNode assistant = messages.addObject();
-                assistant.put("role", "assistant");
-                assistant.put("content", outcome.content());
-                assistant.set("tool_calls", outcome.toolCalls());
-                for (JsonNode call : outcome.toolCalls()) {
-                    String id = call.path("id").asText();
-                    String name = call.path("function").path("name").asText();
-                    String arguments = call.path("function").path("arguments").asText("{}");
-                    if (!seenToolCalls.add(name + ":" + arguments)) {
-                        truncated = true;
-                        break;
-                    }
-                    send(emitter, event("tool").put("id", id).put("name", name).put("status", "running")
-                            .put("arguments", arguments));
-                    long toolStart = System.nanoTime();
-                    String output;
-                    String toolError = null;
-                    try {
-                        output = webToolService.execute(name, arguments, model.apiKey());
-                    } catch (Exception ex) {
-                        toolError = ex.getMessage();
-                        output = "工具执行失败：" + ex.getMessage();
-                    }
-                    if (trace != null) {
-                        traceTool(trace, round, name, id, arguments, output, toolError,
-                                (System.nanoTime() - toolStart) / 1_000_000);
-                    }
-                    List<CitationSource> webSources = webCitations(name, output, allSources.size() + 1);
-                    if (!webSources.isEmpty()) {
-                        allSources.addAll(webSources);
-                        send(emitter, citationsEvent(allSources));
-                        output = "Web search results. If you use one, cite it with its bracketed index:\n"
-                                + webSourceLabels(webSources) + "\n\n" + output;
-                    }
-                    ObjectNode toolMessage = messages.addObject();
-                    toolMessage.put("role", "tool");
-                    toolMessage.put("tool_call_id", id);
-                    toolMessage.put("content", truncate(output, 12000));
-                    send(emitter, event("tool").put("id", id).put("name", name).put("status", "done")
-                            .put("output", truncate(output, 6000)));
-                }
-                if (truncated) {
-                    break;
-                }
-            }
+            ChatToolLoop.Result loopResult = chatToolLoop.run(new ChatToolLoop.Context(
+                    model, messages, effort, emitter, toolsAvailable, webSearchTool, webFetchTool,
+                    trace, allSources, usage, this::streamCompletion));
+            StringBuilder answer = new StringBuilder(loopResult.answer());
+            StringBuilder reasoning = new StringBuilder(loopResult.reasoning());
+            allSources = loopResult.sources();
+            boolean truncated = loopResult.truncated();
             if (truncated) {
                 metricStatus = "TRUNCATED";
                 if (trace != null) {
@@ -464,20 +355,20 @@ public class ChatServiceImpl implements ChatService {
                     trace.stage("done", System.nanoTime(), "TRUNCATED");
                     chatTraceService.finish(trace, "TRUNCATED", answer.toString());
                 }
-                send(emitter, event("truncated").put("message", "生成已停止，请重新尝试")
+                eventFactory.send(emitter, eventFactory.event("truncated").put("message", "生成已停止，请重新尝试")
                         .put("reason", "模型连续重复工具调用或超过最大工具轮次"));
                 emitter.complete();
                 return;
             }
             allSources = usedCitations(allSources, answer.toString());
-            send(emitter, citationsEvent(allSources));
+            eventFactory.send(emitter, citationsEvent(allSources));
             Long assistantMessageId = null;
             if (conversation != null) {
                 assistantMessageId = conversationService.append(conversation.getPublicId(), userId, "assistant",
                         answer.toString(), reasoning.toString(), citationsJson(allSources), null);
                 conversationService.updateMessageMetrics(conversation.getPublicId(), userId, assistantMessageId,
                         metricsJson(hitType, similarity, cacheKey, prepared,
-                                metricPromptCacheHitTokens, metricPromptCacheMissTokens, metricCompletionTokens));
+                                usage.promptCacheHitTokens(), usage.promptCacheMissTokens(), usage.completionTokens()));
                 if (newConversation || (editing && request.editMessageIndex() != null
                         && request.editMessageIndex() == 0)) {
                     conversationService.generateTitleAsync(conversation.getPublicId(), model.id(),
@@ -500,21 +391,24 @@ public class ChatServiceImpl implements ChatService {
                 trace.put("output", "citations", allSources.size());
                 trace.put("output", "citationCheck", citationCheck(allSources, answer.toString()));
                 trace.put("output", "source", "LLM");
-                trace.put("llm", "cacheHitTokens", metricPromptCacheHitTokens);
-                trace.put("llm", "cacheMissTokens", metricPromptCacheMissTokens);
+                trace.put("llm", "cacheHitTokens", usage.promptCacheHitTokens());
+                trace.put("llm", "cacheMissTokens", usage.promptCacheMissTokens());
                 trace.stage("postprocess", System.nanoTime(), "SUCCESS");
                 chatTraceService.finish(trace, "SUCCESS", answer.toString());
             }
-            metricOutputTokens = metricCompletionTokens > 0 ? metricCompletionTokens : estimateTokens(answer.toString());
-            metricRefused = isRefusal(answer.toString());
-            if (metricPromptCacheHitTokens + metricPromptCacheMissTokens > 0) {
-                send(emitter, event("usage")
-                        .put("promptTokens", metricPromptCacheHitTokens + metricPromptCacheMissTokens)
-                        .put("completionTokens", metricOutputTokens)
-                        .put("cacheHitTokens", metricPromptCacheHitTokens)
-                        .put("cacheMissTokens", metricPromptCacheMissTokens));
+            if (usage.promptTokens() > 0) {
+                metricInputTokens = usage.promptTokens();
             }
-            send(emitter, doneEvent(hitType, similarity, cacheKey, assistantMessageId));
+            metricOutputTokens = usage.completionTokens() > 0 ? usage.completionTokens() : estimateTokens(answer.toString());
+            metricRefused = isRefusal(answer.toString());
+            if (usage.promptCacheHitTokens() + usage.promptCacheMissTokens() > 0) {
+                eventFactory.send(emitter, eventFactory.event("usage")
+                        .put("promptTokens", usage.promptCacheHitTokens() + usage.promptCacheMissTokens())
+                        .put("completionTokens", metricOutputTokens)
+                        .put("cacheHitTokens", usage.promptCacheHitTokens())
+                        .put("cacheMissTokens", usage.promptCacheMissTokens()));
+            }
+            eventFactory.send(emitter, eventFactory.doneEvent(hitType, similarity, cacheKey, assistantMessageId));
             emitter.complete();
         } catch (Exception ex) {
             metricStatus = "FAILED";
@@ -525,31 +419,55 @@ public class ChatServiceImpl implements ChatService {
                 chatTraceService.finish(trace, "FAILED", null);
             }
             try {
-                send(emitter, event("error").put("message", safeMessage(ex)));
+                eventFactory.send(emitter, eventFactory.event("error").put("message", safeMessage(ex)));
             } catch (Exception ignored) {
                 // stream already gone
             }
             emitter.completeWithError(ex);
         } finally {
-            metricEventService.recordQa(userId, metricChannelId, metricConversationId,
-                    metricModel == null ? null : metricModel.id(),
-                    metricModel == null ? null : metricModel.modelId(),
-                    metricStatus, metricErrorType,
-                    (System.nanoTime() - qaStart) / 1_000_000,
+            metricsRecorder.record(userId, metricChannelId, metricConversationId, metricModel,
+                    metricStatus, metricErrorType, (System.nanoTime() - qaStart) / 1_000_000,
                     metricRetrievalUsed, metricRetrievalHit, metricRerankUsed,
-                    (int) Math.min(metricRerankMs, Integer.MAX_VALUE), metricLlmRounds, metricRefused,
+                    (int) Math.min(metricRerankMs, Integer.MAX_VALUE), usage.llmRounds(), metricRefused,
                     metricInputTokens, metricOutputTokens,
                     metricRetrievalUsed ? estimateTokens(lastUserMessage(request)) : 0,
                     (int) Math.min(metricRetrievalMs, Integer.MAX_VALUE), (int) Math.min(metricRerankMs, Integer.MAX_VALUE),
-                    metricPromptCacheHitTokens, metricPromptCacheMissTokens);
+                    usage.promptCacheHitTokens(), usage.promptCacheMissTokens());
             if (stampedeLock != null && stampedeLock.isHeldByCurrentThread()) {
                 stampedeLock.unlock();
             }
         }
     }
 
+    private CacheLookup lookupCache(String query, boolean semanticEnabled, boolean retrievalEnabled,
+                                   String scopeHash, float[] queryVector, RagSetting setting) {
+        if (!StringUtils.hasText(query)) {
+            return CacheLookup.miss();
+        }
+        if (semanticEnabled && queryVector != null) {
+            RagCacheService.SemanticHit hit = ragCacheService.findSemantic(scopeHash, query, queryVector, setting);
+            if (hit != null) {
+                return new CacheLookup(HIT_SEMANTIC, hit.similarity(), hit.answer(), hit.contextJson(), null);
+            }
+        }
+        if (retrievalEnabled) {
+            RagCacheService.RetrievalHit hit = ragCacheService.findRetrieval(scopeHash, query, setting);
+            if (hit != null) {
+                return new CacheLookup(HIT_RETRIEVAL, 0, null, "[]", hit.chunks());
+            }
+        }
+        return CacheLookup.miss();
+    }
+
+    private record CacheLookup(String hitType, double similarity, String answer, String contextJson,
+                               List<RetrievedChunk> chunks) {
+        static CacheLookup miss() {
+            return new CacheLookup(HIT_NONE, 0, null, "[]", null);
+        }
+    }
+
     private static int estimateTokens(String text) {
-        return text == null ? 0 : Math.max(1, text.length() / 4);
+        return bao.gabriel.cognia.common.util.TokenEstimator.estimate(text);
     }
 
     private static boolean isRefusal(String text) {
@@ -595,7 +513,7 @@ public class ChatServiceImpl implements ChatService {
             int end = Math.min(length, start + chunkSize);
             int from = answer.offsetByCodePoints(0, start);
             int to = answer.offsetByCodePoints(0, end);
-            send(emitter, event("text").put("delta", answer.substring(from, to)));
+            eventFactory.send(emitter, eventFactory.event("text").put("delta", answer.substring(from, to)));
             try {
                 Thread.sleep(12);
             } catch (InterruptedException ex) {
@@ -644,7 +562,7 @@ public class ChatServiceImpl implements ChatService {
 
     private ObjectNode cacheEvent(String hitType, double similarity, String cacheKey) {
         RagCacheService.Stats stats = ragCacheService.stats();
-        return event("cache")
+        return eventFactory.event("cache")
                 .put("hitType", hitType)
                 .put("similarity", round(similarity))
                 .put("cacheKey", cacheKey)
@@ -663,7 +581,7 @@ public class ChatServiceImpl implements ChatService {
         int percent = prepared.maxTokens() <= 0 ? 0
                 : (int) Math.round(prepared.usedTokens() * 100.0 / prepared.maxTokens());
         int thresholdPercent = (int) Math.round(prepared.compressionThreshold() * 100);
-        return event("context")
+        return eventFactory.event("context")
                 .put("usedTokens", prepared.usedTokens())
                 .put("maxTokens", prepared.maxTokens())
                 .put("percent", percent)
@@ -673,28 +591,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private ObjectNode citationsEvent(List<CitationSource> sources) {
-        ObjectNode payload = event("citations");
-        ArrayNode array = payload.putArray("sources");
-        for (CitationSource source : sources) {
-            ObjectNode node = array.addObject();
-            node.put("index", source.index());
-            node.put("documentId", source.documentId());
-            node.put("channelId", source.channelId());
-            node.put("channelName", source.channelName());
-            node.put("channelSlug", source.channelSlug());
-            node.put("ownerType", source.ownerType());
-            node.put("ownerId", source.ownerId());
-            node.put("fileName", source.fileName());
-            node.put("title", source.title());
-            node.put("documentType", source.documentType());
-            node.put("pageNumber", source.pageNumber());
-            node.put("chunkIndex", source.chunkIndex());
-            node.put("snippet", source.snippet());
-            node.put("score", source.score());
-            node.put("url", source.url());
-            node.put("kind", source.kind());
-        }
-        return payload;
+        return eventFactory.citationsEvent(sources);
     }
 
     private List<CitationSource> citations(List<RetrievedChunk> chunks) {
@@ -739,82 +636,6 @@ public class ChatServiceImpl implements ChatService {
             log.debug("Unable to parse citation context: {}", ex.getMessage());
         }
         return sources;
-    }
-
-    private List<CitationSource> webCitations(String tool, String output, int startIndex) {
-        List<CitationSource> result = new ArrayList<>();
-        if (!StringUtils.hasText(output) || output.startsWith("工具执行失败") || output.startsWith("搜索失败")
-                || output.startsWith("抓取失败") || output.startsWith("搜索关键词为空")) {
-            return result;
-        }
-        java.util.LinkedHashMap<String, CitationSource> unique = new java.util.LinkedHashMap<>();
-        int index = startIndex;
-        if ("web_fetch".equals(tool)) {
-            java.util.regex.Matcher urlMatcher = java.util.regex.Pattern.compile("(?m)^URL:\\s*(https?://\\S+)")
-                    .matcher(output);
-            if (urlMatcher.find()) {
-                String url = urlMatcher.group(1);
-                String title = output.lines().filter(line -> line.startsWith("# ")).findFirst()
-                        .map(line -> line.substring(2).trim()).orElse(hostOf(url));
-                unique.put(url, new CitationSource(index++, null, null, null, null, null, null,
-                        hostOf(url), title, "web", null, null, truncate(output, 300), 0.0, url, "WEB"));
-            }
-        } else {
-            try {
-                JsonNode root = mapper.readTree(output);
-                JsonNode array = root;
-                if (root.isObject()) {
-                    for (String field : new String[]{"results", "data", "items", "webPages", "organic_results"}) {
-                        if (root.path(field).isArray()) {
-                            array = root.path(field);
-                            break;
-                        }
-                    }
-                }
-                if (array.isArray()) {
-                    for (JsonNode item : array) {
-                        String url = item.path("url").asText(item.path("link").asText(""));
-                        if (!StringUtils.hasText(url) || !url.startsWith("http")) {
-                            continue;
-                        }
-                        String title = item.path("title").asText(item.path("name").asText(hostOf(url)));
-                        String snippet = item.path("snippet").asText(item.path("content").asText(
-                                item.path("description").asText("")));
-                        unique.putIfAbsent(url, new CitationSource(index + unique.size(), null, null, null, null,
-                                null, null, hostOf(url), title, "web", null, null, truncate(snippet, 300),
-                                0.0, url, "WEB"));
-                    }
-                }
-            } catch (Exception ignored) {
-                java.util.regex.Matcher text = java.util.regex.Pattern
-                        .compile("(?m)^-\\s+(.+)\\n\\s+(https?://\\S+)\\s*$").matcher(output);
-                while (text.find() && unique.size() < 10) {
-                    String title = text.group(1).trim();
-                    String url = text.group(2).trim();
-                    unique.putIfAbsent(url, new CitationSource(index + unique.size(), null, null, null, null,
-                            null, null, hostOf(url), title, "web", null, null, "", 0.0, url, "WEB"));
-                }
-            }
-        }
-        result.addAll(unique.values());
-        return result;
-    }
-
-    private String webSourceLabels(List<CitationSource> sources) {
-        StringBuilder builder = new StringBuilder();
-        for (CitationSource source : sources) {
-            builder.append("[").append(source.index()).append("] ").append(source.title())
-                    .append(" - ").append(source.url()).append("\n");
-        }
-        return builder.toString();
-    }
-
-    private String hostOf(String url) {
-        try {
-            return java.net.URI.create(url).getHost();
-        } catch (Exception ex) {
-            return "web";
-        }
     }
 
     private static final Pattern CITATION_MARKER = Pattern.compile("\\[(\\d{1,3})\\]");
@@ -863,16 +684,6 @@ public class ChatServiceImpl implements ChatService {
         return value == null || value.isNull() ? null : value.asText();
     }
 
-    private ObjectNode doneEvent(String hitType, double similarity, String cacheKey, Long assistantMessageId) {
-        ObjectNode done = event("done")
-                .put("hitType", hitType)
-                .put("similarity", round(similarity))
-                .put("cacheKey", cacheKey);
-        if (assistantMessageId != null) {
-            done.put("assistantMessageId", String.valueOf(assistantMessageId));
-        }
-        return done;
-    }
 
     private double round(double value) {
         return Math.round(value * 10000.0) / 10000.0;
@@ -1172,7 +983,7 @@ public class ChatServiceImpl implements ChatService {
      * (Chat Completions, Responses, Anthropic Messages) is handled by its own
      * client; this method only owns sanitising, SSE forwarding and tracing.
      */
-    private StreamOutcome streamCompletion(ResolvedModel model, ArrayNode messages, String effort,
+    private ChatToolLoop.StreamOutcome streamCompletion(ResolvedModel model, ArrayNode messages, String effort,
                                            SseEmitter emitter, boolean includeTools,
                                            boolean webSearchTool, boolean webFetchTool,
                                            TraceRecorder trace) throws Exception {
@@ -1202,7 +1013,7 @@ public class ChatServiceImpl implements ChatService {
                                 trace.firstToken();
                                 trace.rawChunk("reasoning", safe);
                             }
-                            send(emitter, event("reasoning").put("delta", safe));
+                            eventFactory.send(emitter, eventFactory.event("reasoning").put("delta", safe));
                         }
                     }
 
@@ -1215,7 +1026,7 @@ public class ChatServiceImpl implements ChatService {
                                 trace.firstToken();
                                 trace.rawChunk("text", safe);
                             }
-                            send(emitter, event("text").put("delta", safe));
+                            eventFactory.send(emitter, eventFactory.event("text").put("delta", safe));
                         }
                     }
 
@@ -1236,16 +1047,16 @@ public class ChatServiceImpl implements ChatService {
         String textTail = textSanitizer.flush();
         if (!textTail.isEmpty()) {
             fullText.append(textTail);
-            send(emitter, event("text").put("delta", textTail));
+            eventFactory.send(emitter, eventFactory.event("text").put("delta", textTail));
         }
         String reasoningTail = reasoningSanitizer.flush();
         if (!reasoningTail.isEmpty()) {
             fullReasoning.append(reasoningTail);
-            send(emitter, event("reasoning").put("delta", reasoningTail));
+            eventFactory.send(emitter, eventFactory.event("reasoning").put("delta", reasoningTail));
         }
         ArrayNode calls = result == null || result.toolCalls() == null ? mapper.createArrayNode() : result.toolCalls();
         log.debug("Chat stream completed with {} chars, {} tool calls", fullText.length(), calls.size());
-        return new StreamOutcome(fullText.toString(), fullReasoning.toString(), calls,
+        return new ChatToolLoop.StreamOutcome(fullText.toString(), fullReasoning.toString(), calls,
                 result == null ? null : result.promptTokens(),
                 result == null ? null : result.completionTokens(),
                 result == null ? null : result.promptCacheHitTokens(),
@@ -1321,28 +1132,6 @@ public class ChatServiceImpl implements ChatService {
         window.put("threshold", Math.round(prepared.compressionThreshold() * 100));
     }
 
-    private void traceTool(TraceRecorder trace, int round, String name, String id, String arguments,
-                           String output, String error, long durationMs) {
-        ObjectNode tools = trace.section("tools");
-        ArrayNode calls = tools.get("calls") instanceof ArrayNode array ? array : tools.putArray("calls");
-        ObjectNode call = calls.addObject();
-        call.put("round", round);
-        call.put("id", id);
-        call.put("name", name);
-        call.put("arguments", truncate(arguments, 2000));
-        boolean valid = true;
-        try {
-            mapper.readTree(arguments == null || arguments.isBlank() ? "{}" : arguments);
-        } catch (Exception ex) {
-            valid = false;
-        }
-        call.put("argumentsValid", valid);
-        call.put("durationMs", durationMs);
-        call.put("output", truncate(output, 4000));
-        call.put("error", error);
-        tools.put("count", calls.size());
-    }
-
     /** Checks that every citation marker in the answer exists in the sources. */
     private ObjectNode citationCheck(List<CitationSource> sources, String answer) {
         ObjectNode check = mapper.createObjectNode();
@@ -1366,19 +1155,6 @@ public class ChatServiceImpl implements ChatService {
         check.set("unknown", mapper.valueToTree(unknown));
         check.put("valid", unknown.isEmpty());
         return check;
-    }
-
-    private record StreamOutcome(String content, String reasoning, ArrayNode toolCalls,
-                                 Integer promptTokens, Integer completionTokens,
-                                 Integer promptCacheHitTokens, Integer promptCacheMissTokens) {
-    }
-
-    private void send(SseEmitter emitter, ObjectNode payload) throws Exception {
-        emitter.send(SseEmitter.event().data(mapper.writeValueAsString(payload), MediaType.APPLICATION_JSON));
-    }
-
-    private ObjectNode event(String type) {
-        return mapper.createObjectNode().put("type", type);
     }
 
     private String normalizeRole(String role) {
