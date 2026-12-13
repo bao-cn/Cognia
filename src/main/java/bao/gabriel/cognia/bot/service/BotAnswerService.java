@@ -10,6 +10,7 @@ import bao.gabriel.cognia.bot.entity.Bot;
 import bao.gabriel.cognia.system.entity.PromptSetting;
 import bao.gabriel.cognia.system.service.ModelConfigService;
 import bao.gabriel.cognia.system.service.PromptSettingService;
+import bao.gabriel.cognia.system.service.PublicFileLinkService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -19,7 +20,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * Non-streaming RAG answer path for chat bots. It reuses the same embedding,
@@ -40,6 +44,7 @@ public class BotAnswerService {
     private final ModelConfigService modelConfigService;
     private final PromptSettingService promptSettingService;
     private final ChatProtocolDispatcher dispatcher;
+    private final PublicFileLinkService publicFileLinkService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public BotAnswer answer(Bot bot, String question, BotScope scope) {
@@ -63,13 +68,23 @@ public class BotAnswerService {
 
         StringBuilder context = new StringBuilder();
         List<String> sources = new ArrayList<>();
+        List<String> images = new ArrayList<>();
+        Set<String> imageKeys = new HashSet<>();
         int index = 0;
         for (RetrievedChunk chunk : scoped) {
             if (context.length() >= MAX_CONTEXT_CHARS) {
                 break;
             }
             index++;
-            String source = sourceLabel(chunk);
+            String sourceText = sourceLabel(chunk);
+            String source = sourceText;
+            String link = publicFileLinkService.link(chunk.s3Path(), chunk.fileName(), contentType(chunk.fileName()));
+            if (link != null) {
+                source = source + " [查看](" + link + ")";
+                if (isImage(chunk.fileName()) && imageKeys.add(chunk.s3Path())) {
+                    images.add("![" + fileLabel(chunk.fileName()) + "](" + link + ")");
+                }
+            }
             sources.add(source);
             String text = chunk.chunkText() == null ? "" : chunk.chunkText();
             int remaining = MAX_CONTEXT_CHARS - context.length();
@@ -77,7 +92,7 @@ public class BotAnswerService {
                 text = text.substring(0, Math.max(0, remaining));
             }
             context.append("[").append(index).append("] ")
-                    .append(source).append("\n")
+                    .append(sourceText).append("\n")
                     .append(text).append("\n\n");
         }
 
@@ -116,7 +131,7 @@ public class BotAnswerService {
             if (answer.length() > MAX_ANSWER_CHARS) {
                 answer = answer.substring(0, MAX_ANSWER_CHARS) + "…";
             }
-            return new BotAnswer(withSources(answer, sources), sources);
+            return new BotAnswer(withSources(answer, sources, images), sources);
         } catch (Exception ex) {
             log.warn("Bot RAG answer failed for channels {}: {}", scope.channelIds(), ex.getMessage());
             return new BotAnswer("知识库暂时无法回答这个问题，请稍后再试。", sources);
@@ -142,21 +157,65 @@ public class BotAnswerService {
                 .trim();
     }
 
-    private String withSources(String answer, List<String> sources) {
-        if (sources.isEmpty() || answer.contains("参考来源") || answer.contains("来源：")) {
-            return answer;
+    private String withSources(String answer, List<String> sources, List<String> images) {
+        StringBuilder text = new StringBuilder(answer);
+        if (!sources.isEmpty() && !answer.contains("参考来源") && !answer.contains("来源：")) {
+            text.append("\n\n参考来源：");
+            int limit = Math.min(sources.size(), 3);
+            for (int i = 0; i < limit; i++) {
+                text.append("\n").append(i + 1).append(". ").append(sources.get(i));
+            }
         }
-        StringBuilder text = new StringBuilder(answer).append("\n\n参考来源：");
-        int limit = Math.min(sources.size(), 3);
-        for (int i = 0; i < limit; i++) {
-            text.append("\n").append(i + 1).append(". ").append(sources.get(i));
+        if (!images.isEmpty()) {
+            text.append("\n\n引用图片：");
+            int limit = Math.min(images.size(), 3);
+            for (int i = 0; i < limit; i++) {
+                text.append("\n").append(images.get(i));
+            }
         }
         return text.toString();
     }
 
     private String sourceLabel(RetrievedChunk chunk) {
         String channel = StringUtils.hasText(chunk.channelName()) ? chunk.channelName() : "未知频道";
-        String file = StringUtils.hasText(chunk.fileName()) ? chunk.fileName() : "文档";
-        return channel + " / " + file;
+        return channel + " / " + fileLabel(chunk.fileName());
+    }
+
+    private String fileLabel(String fileName) {
+        return StringUtils.hasText(fileName) ? fileName : "文档";
+    }
+
+    private boolean isImage(String fileName) {
+        return "png".equals(extension(fileName)) || "jpg".equals(extension(fileName))
+                || "jpeg".equals(extension(fileName)) || "gif".equals(extension(fileName))
+                || "webp".equals(extension(fileName));
+    }
+
+    private String extension(String fileName) {
+        if (!StringUtils.hasText(fileName)) {
+            return "";
+        }
+        int dot = fileName.lastIndexOf('.');
+        return dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private String contentType(String fileName) {
+        return switch (extension(fileName)) {
+            case "png" -> "image/png";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "pdf" -> "application/pdf";
+            case "txt", "md" -> "text/plain; charset=utf-8";
+            case "csv" -> "text/csv; charset=utf-8";
+            case "html", "htm" -> "text/html; charset=utf-8";
+            case "doc" -> "application/msword";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls" -> "application/vnd.ms-excel";
+            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "ppt" -> "application/vnd.ms-powerpoint";
+            case "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            default -> "application/octet-stream";
+        };
     }
 }

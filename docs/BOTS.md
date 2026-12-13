@@ -80,6 +80,28 @@ BOT_CALLBACK_BASE_URL=https://xxxx.tunnelmole.net
 提示词只约束回答风格与边界，不会改变绑定频道范围。无论提示词如何要求，检索仍会被硬限制在
 机器人绑定的频道集合内。
 
+## 外部链接与图片
+
+机器人答案中的引用文件会附加一个限时外链，图片类文档还会以 Markdown 图片形式附在答案末尾。
+群聊客户端抓取链接时不会携带 Cognia 登录态，因此这些链接使用签名令牌，而不是用户会话。
+
+在「控制台 → 系统配置 → 对象存储」的「外部文件链接有效期」中配置有效期，默认 86400 秒
+（1 天），范围 60 秒到 7 天。链接必须使用公开可访问的 `PUBLIC_BASE_URL` 生成：
+
+```bash
+PUBLIC_BASE_URL=https://app.example.com
+```
+
+生成的文件地址形如：
+
+```text
+https://app.example.com/api/v1/public/files?token=...
+```
+
+令牌只暴露文件的上传 key、展示文件名、Content-Type 和过期时间，不包含频道 ID、用户 ID 或
+对象存储凭证。链接过期后返回 410，签名错误返回 404。S3/MinIO 端点本身不需要对公网开放，
+公网只需要能访问 Cognia 的 `/api/v1/public/files`。
+
 ## 飞书
 
 1. 在[飞书开放平台](https://open.feishu.cn/app)创建「企业自建应用」。

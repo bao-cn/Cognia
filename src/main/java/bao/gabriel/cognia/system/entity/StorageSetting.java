@@ -1,11 +1,14 @@
 package bao.gabriel.cognia.system.entity;
 
+import bao.gabriel.cognia.common.entity.CreatedEntity;
+
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
@@ -15,9 +18,10 @@ import java.time.LocalDateTime;
  * access key is persisted as an AES-GCM ciphertext.
  */
 @Data
+@EqualsAndHashCode(callSuper = true)
 @NoArgsConstructor
 @TableName("sys_storage_setting")
-public class StorageSetting {
+public class StorageSetting extends CreatedEntity {
 
     public static final long SINGLETON_ID = 1L;
 
@@ -52,13 +56,13 @@ public class StorageSetting {
 
     private Integer presignedUrlExpirySeconds;
 
+    private Integer publicFileExpirySeconds;
+
     private Integer tempRetentionDays;
 
     private Long updatedBy;
 
     private LocalDateTime updatedAt;
-
-    private LocalDateTime createTime;
 
     public boolean enabled() {
         return Boolean.TRUE.equals(enabled);
@@ -75,6 +79,11 @@ public class StorageSetting {
     public int presignedUrlExpirySeconds() {
         return presignedUrlExpirySeconds == null || presignedUrlExpirySeconds < 60
                 ? 3600 : presignedUrlExpirySeconds;
+    }
+
+    public int publicFileExpirySeconds() {
+        return publicFileExpirySeconds == null || publicFileExpirySeconds < 60
+                ? 86400 : publicFileExpirySeconds;
     }
 
     public int tempRetentionDays() {

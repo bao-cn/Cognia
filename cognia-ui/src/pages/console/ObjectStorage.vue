@@ -223,6 +223,19 @@
                 <p class="text-xs text-muted-foreground">范围 60 秒 - 7 天，用于未配置公共访问地址时的预签名链接。</p>
               </div>
               <div class="grid gap-2">
+                <Label for="storage-public-expiry">外部文件链接有效期（秒）</Label>
+                <Input
+                  id="storage-public-expiry"
+                  v-model.number="form.publicFileExpirySeconds"
+                  type="number"
+                  min="60"
+                  max="604800"
+                />
+                <p class="text-xs text-muted-foreground">
+                  机器人引用的文档和图片通过后端限时链接访问；范围 60 秒 - 7 天。
+                </p>
+              </div>
+              <div class="grid gap-2">
                 <Label for="storage-temp-retention">临时文件保留天数</Label>
                 <div class="flex gap-2">
                   <Input
@@ -602,6 +615,7 @@ interface StorageSettingsForm {
   objectPrefix: string
   maxFileSizeMb: number
   presignedUrlExpirySeconds: number
+  publicFileExpirySeconds: number
   tempRetentionDays: number
 }
 
@@ -630,6 +644,7 @@ const form = reactive<StorageSettingsForm>({
   objectPrefix: '',
   maxFileSizeMb: 100,
   presignedUrlExpirySeconds: 3600,
+  publicFileExpirySeconds: 86400,
   tempRetentionDays: 7,
 })
 
@@ -689,6 +704,7 @@ function buildPayload(): UpdateStorageSettingsPayload {
     objectPrefix: form.objectPrefix.trim(),
     maxFileSizeMb: form.maxFileSizeMb,
     presignedUrlExpirySeconds: form.presignedUrlExpirySeconds,
+    publicFileExpirySeconds: form.publicFileExpirySeconds,
     tempRetentionDays: form.tempRetentionDays,
   }
 }
@@ -706,6 +722,7 @@ function applySettings(settings: AdminStorageSettings): void {
   form.objectPrefix = settings.objectPrefix ?? ''
   form.maxFileSizeMb = settings.maxFileSizeMb ?? 100
   form.presignedUrlExpirySeconds = settings.presignedUrlExpirySeconds ?? 3600
+  form.publicFileExpirySeconds = settings.publicFileExpirySeconds ?? 86400
   form.tempRetentionDays = settings.tempRetentionDays ?? 7
   secretKeyConfigured.value = settings.secretKeyConfigured
   updatedAt.value = settings.updatedAt ?? ''
@@ -741,6 +758,11 @@ function validate(): string | null {
     || form.presignedUrlExpirySeconds < 60
     || form.presignedUrlExpirySeconds > 604800) {
     return '临时链接有效期需在 60 - 604800 秒之间'
+  }
+  if (!Number.isFinite(form.publicFileExpirySeconds)
+    || form.publicFileExpirySeconds < 60
+    || form.publicFileExpirySeconds > 604800) {
+    return '外部文件链接有效期需在 60 - 604800 秒之间'
   }
   if (!Number.isFinite(form.tempRetentionDays) || form.tempRetentionDays < 1 || form.tempRetentionDays > 365) {
     return '临时文件保留天数需在 1 - 365 天之间'

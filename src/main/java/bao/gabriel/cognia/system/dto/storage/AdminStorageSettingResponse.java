@@ -17,6 +17,7 @@ public record AdminStorageSettingResponse(
         String objectPrefix,
         int maxFileSizeMb,
         int presignedUrlExpirySeconds,
+        int publicFileExpirySeconds,
         int tempRetentionDays,
         String updatedAt
 ) {

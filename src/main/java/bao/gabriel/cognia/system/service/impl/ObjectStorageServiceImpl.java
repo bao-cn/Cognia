@@ -1,5 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.common.util.IdGenerator;
+
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.common.storage.UploadProgressListener;
 import bao.gabriel.cognia.security.SecurityCryptoService;
@@ -70,6 +72,7 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
     private static final String DEFAULT_REGION = "us-east-1";
     private static final int DEFAULT_MAX_FILE_SIZE_MB = 100;
     private static final int DEFAULT_PRESIGNED_EXPIRY_SECONDS = 3600;
+    private static final int DEFAULT_PUBLIC_FILE_EXPIRY_SECONDS = 86400;
     private static final int DEFAULT_TEMP_RETENTION_DAYS = 7;
     private static final String RULE_TEMP_EXPIRATION = "cognia-tmp-expiration";
 
@@ -125,6 +128,9 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         if (request.presignedUrlExpirySeconds() != null) {
             setting.setPresignedUrlExpirySeconds(request.presignedUrlExpirySeconds());
         }
+        if (request.publicFileExpirySeconds() != null) {
+            setting.setPublicFileExpirySeconds(request.publicFileExpirySeconds());
+        }
         if (request.tempRetentionDays() != null) {
             setting.setTempRetentionDays(request.tempRetentionDays());
         }
@@ -153,6 +159,9 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         }
         if (setting.getPresignedUrlExpirySeconds() == null) {
             setting.setPresignedUrlExpirySeconds(DEFAULT_PRESIGNED_EXPIRY_SECONDS);
+        }
+        if (setting.getPublicFileExpirySeconds() == null) {
+            setting.setPublicFileExpirySeconds(DEFAULT_PUBLIC_FILE_EXPIRY_SECONDS);
         }
         if (setting.getTempRetentionDays() == null) {
             setting.setTempRetentionDays(DEFAULT_TEMP_RETENTION_DAYS);
@@ -422,6 +431,11 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         return getSetting().maxFileSizeMb();
     }
 
+    @Override
+    public int publicFileExpirySeconds() {
+        return getSetting().publicFileExpirySeconds();
+    }
+
     private void ensureWithinSize(MultipartFile file, StorageSetting setting) {
         long maxBytes = (long) setting.maxFileSizeMb() * 1024L * 1024L;
         if (file.getSize() > maxBytes) {
@@ -678,6 +692,7 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
                 setting.getObjectPrefix(),
                 setting.maxFileSizeMb(),
                 setting.presignedUrlExpirySeconds(),
+                setting.publicFileExpirySeconds(),
                 setting.tempRetentionDays(),
                 setting.getUpdatedAt() == null ? null
                         : siteSettingService.formatDateTime(setting.getUpdatedAt())
@@ -888,7 +903,7 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         ZoneId zoneId = siteSettingService.getZoneId();
         segments.add(LocalDate.now(zoneId).format(DATE_PATH));
         String suffix = extension.isEmpty() ? "" : "." + extension;
-        segments.add(UUID.randomUUID().toString().replace("-", "") + suffix);
+        segments.add(IdGenerator.next() + suffix);
         return String.join("/", segments);
     }
 

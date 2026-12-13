@@ -473,6 +473,7 @@ export interface AdminStorageSettings {
   objectPrefix?: string
   maxFileSizeMb: number
   presignedUrlExpirySeconds: number
+  publicFileExpirySeconds: number
   tempRetentionDays?: number
   updatedAt?: string
 }
@@ -490,6 +491,7 @@ export interface UpdateStorageSettingsPayload {
   objectPrefix?: string
   maxFileSizeMb: number
   presignedUrlExpirySeconds: number
+  publicFileExpirySeconds: number
   tempRetentionDays?: number
 }
 

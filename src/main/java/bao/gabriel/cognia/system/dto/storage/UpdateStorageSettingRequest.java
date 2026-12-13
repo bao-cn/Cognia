@@ -45,6 +45,10 @@ public record UpdateStorageSettingRequest(
         @Max(value = 604800, message = "预签名有效期最大为 604800 秒")
         Integer presignedUrlExpirySeconds,
 
+        @Min(value = 60, message = "外部文件链接有效期最小为 60 秒")
+        @Max(value = 604800, message = "外部文件链接有效期最大为 604800 秒")
+        Integer publicFileExpirySeconds,
+
         @Min(value = 1, message = "临时文件保留天数最小为 1 天")
         @Max(value = 365, message = "临时文件保留天数最大为 365 天")
         Integer tempRetentionDays

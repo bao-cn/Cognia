@@ -47,6 +47,9 @@ public interface ObjectStorageService {
 
     int maxFileSizeMb();
 
+    /** Default lifetime of signed public file links generated for external clients. */
+    int publicFileExpirySeconds();
+
     /**
      * Deletes every object under a prefix (used by periodic cleanup tasks).
      * Returns the number of deleted keys.
