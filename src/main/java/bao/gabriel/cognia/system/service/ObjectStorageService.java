@@ -1,5 +1,6 @@
 package bao.gabriel.cognia.system.service;
 
+import bao.gabriel.cognia.common.storage.UploadProgressListener;
 import bao.gabriel.cognia.system.dto.storage.AdminStorageSettingResponse;
 import bao.gabriel.cognia.system.dto.storage.PresignedUrlResponse;
 import bao.gabriel.cognia.system.dto.storage.StorageConnectionTestResponse;
@@ -24,6 +25,27 @@ public interface ObjectStorageService {
     boolean isConfigured();
 
     StoredObjectResponse upload(MultipartFile file, String directory);
+
+    /**
+     * Uploads to a caller-provided key. Used by the higher-level MinIO upload
+     * service after it has applied its directory/extension policy.
+     */
+    StoredObjectResponse uploadAtKey(MultipartFile file, String key, String contentType,
+                                     UploadProgressListener listener);
+
+    StoredObjectResponse uploadBytesAtKey(byte[] bytes, String key, String contentType);
+
+    byte[] readObject(String key);
+
+    void copyObject(String sourceKey, String targetKey);
+
+    /**
+     * Builds a date/UUID based object key using the shared storage prefix and
+     * timezone rules.
+     */
+    String buildObjectKey(String directory, String extension);
+
+    int maxFileSizeMb();
 
     /**
      * Deletes every object under a prefix (used by periodic cleanup tasks).

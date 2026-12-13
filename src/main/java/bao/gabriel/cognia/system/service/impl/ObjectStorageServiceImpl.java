@@ -1,6 +1,7 @@
 package bao.gabriel.cognia.system.service.impl;
 
 import bao.gabriel.cognia.common.exception.BusinessException;
+import bao.gabriel.cognia.common.storage.UploadProgressListener;
 import bao.gabriel.cognia.security.SecurityCryptoService;
 import bao.gabriel.cognia.system.dto.storage.AdminStorageSettingResponse;
 import bao.gabriel.cognia.system.dto.storage.PresignedUrlResponse;
@@ -38,6 +39,8 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -292,11 +295,38 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         String key = buildKey(setting, directory, extension);
         String contentType = StringUtils.hasText(file.getContentType())
                 ? file.getContentType() : "application/octet-stream";
+        return doUpload(setting, file, key, contentType, UploadProgressListener.NOOP);
+    }
+
+    @Override
+    public StoredObjectResponse uploadAtKey(MultipartFile file, String key, String contentType,
+                                            UploadProgressListener listener) {
+        StorageSetting setting = getSetting();
+        if (!setting.enabled()) {
+            throw BusinessException.badRequest("对象存储尚未启用，请先在控制台开启并保存配置");
+        }
+        if (!isConfigured(setting)) {
+            throw BusinessException.badRequest("请先在对象存储设置中完成配置");
+        }
+        if (file == null || file.isEmpty()) {
+            throw BusinessException.badRequest("上传文件不能为空");
+        }
+        ensureWithinSize(file, setting);
+        String objectKey = normalizeObjectKey(key);
+        String type = StringUtils.hasText(contentType) ? contentType : "application/octet-stream";
+        return doUpload(setting, file, objectKey, type,
+                listener == null ? UploadProgressListener.NOOP : listener);
+    }
+
+    private StoredObjectResponse doUpload(StorageSetting setting, MultipartFile file, String key,
+                                          String contentType, UploadProgressListener listener) {
         try {
             ObjectMetadata metadata = new ObjectMetadata();
             metadata.setContentLength(file.getSize());
             metadata.setContentType(contentType);
-            try (InputStream input = file.getInputStream()) {
+            try (InputStream raw = file.getInputStream()) {
+                InputStream input = listener == UploadProgressListener.NOOP
+                        ? raw : new ProgressInputStream(raw, file.getSize(), listener);
                 client(setting).putObject(setting.getBucket(), key, input, metadata);
             }
         } catch (Exception ex) {
@@ -314,6 +344,126 @@ public class ObjectStorageServiceImpl implements ObjectStorageService {
         }
         return new StoredObjectResponse(key, url, file.getSize(), contentType,
                 siteSettingService.formatDateTime(LocalDateTime.now()));
+    }
+
+    @Override
+    public StoredObjectResponse uploadBytesAtKey(byte[] bytes, String key, String contentType) {
+        StorageSetting setting = getSetting();
+        if (!setting.enabled()) {
+            throw BusinessException.badRequest("对象存储尚未启用，请先在控制台开启并保存配置");
+        }
+        if (!isConfigured(setting)) {
+            throw BusinessException.badRequest("请先在对象存储设置中完成配置");
+        }
+        if (bytes == null) {
+            throw BusinessException.badRequest("内容不能为空");
+        }
+        String objectKey = normalizeObjectKey(key);
+        String type = StringUtils.hasText(contentType) ? contentType : "application/octet-stream";
+        try {
+            ObjectMetadata metadata = new ObjectMetadata();
+            metadata.setContentLength(bytes.length);
+            metadata.setContentType(type);
+            client(setting).putObject(setting.getBucket(), objectKey,
+                    new ByteArrayInputStream(bytes), metadata);
+        } catch (Exception ex) {
+            throw BusinessException.badRequest("对象上传失败：" + describeError(ex));
+        }
+        String url;
+        try {
+            url = objectUrl(setting, objectKey);
+        } catch (Exception ex) {
+            log.warn("Object uploaded but URL generation failed for key {}", objectKey, ex);
+            url = null;
+        }
+        return new StoredObjectResponse(objectKey, url, bytes.length, type,
+                siteSettingService.formatDateTime(LocalDateTime.now()));
+    }
+
+    @Override
+    public byte[] readObject(String key) {
+        StorageSetting setting = getSetting();
+        if (!isConfigured(setting)) {
+            throw BusinessException.badRequest("请先在对象存储设置中完成配置");
+        }
+        try (S3Object object = client(setting).getObject(setting.getBucket(), normalizeObjectKey(key));
+             InputStream input = object.getObjectContent()) {
+            return input.readAllBytes();
+        } catch (Exception ex) {
+            throw BusinessException.badRequest("读取对象失败：" + describeError(ex));
+        }
+    }
+
+    @Override
+    public void copyObject(String sourceKey, String targetKey) {
+        StorageSetting setting = getSetting();
+        if (!setting.enabled()) {
+            throw BusinessException.badRequest("对象存储尚未启用，请先在控制台开启并保存配置");
+        }
+        if (!isConfigured(setting)) {
+            throw BusinessException.badRequest("请先在对象存储设置中完成配置");
+        }
+        String source = normalizeObjectKey(sourceKey);
+        String target = normalizeObjectKey(targetKey);
+        try {
+            client(setting).copyObject(setting.getBucket(), source, setting.getBucket(), target);
+        } catch (Exception ex) {
+            throw BusinessException.badRequest("对象复制失败：" + describeError(ex));
+        }
+    }
+
+    @Override
+    public String buildObjectKey(String directory, String extension) {
+        return buildKey(getSetting(), directory, extension);
+    }
+
+    @Override
+    public int maxFileSizeMb() {
+        return getSetting().maxFileSizeMb();
+    }
+
+    private void ensureWithinSize(MultipartFile file, StorageSetting setting) {
+        long maxBytes = (long) setting.maxFileSizeMb() * 1024L * 1024L;
+        if (file.getSize() > maxBytes) {
+            throw BusinessException.badRequest("文件大小不能超过 " + setting.maxFileSizeMb() + " MB");
+        }
+    }
+
+    private static final class ProgressInputStream extends FilterInputStream {
+        private final long total;
+        private final UploadProgressListener listener;
+        private long read;
+
+        private ProgressInputStream(InputStream in, long total, UploadProgressListener listener) {
+            super(in);
+            this.total = total;
+            this.listener = listener;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = super.read();
+            if (value >= 0) {
+                report(1);
+            }
+            return value;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int count = super.read(b, off, len);
+            if (count > 0) {
+                report(count);
+            }
+            return count;
+        }
+
+        private void report(int count) {
+            read += count;
+            if (listener != null) {
+                listener.onProgress(read, total);
+            }
+        }
     }
 
     @Override

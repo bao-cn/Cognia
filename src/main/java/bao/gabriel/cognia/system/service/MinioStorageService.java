@@ -5,10 +5,9 @@ import bao.gabriel.cognia.system.dto.storage.StoredObjectResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Unified upload entry point backed by the MinIO Java SDK. Every upload in the
- * application (knowledge files, avatars, temporary multimodal files) goes
- * through this service so the same size limits, key prefixes and multipart
- * behaviour apply.
+ * Upload entry point for application objects. Upload policy (size, extension,
+ * object key) lives here; the S3 connection, client cache and presigning live
+ * in {@link ObjectStorageService} so both entry points share one client.
  */
 public interface MinioStorageService {
 

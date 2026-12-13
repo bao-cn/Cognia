@@ -170,13 +170,6 @@
 			<version>5.2.5</version>
 		</dependency>
 
-		<!-- MinIO client: multipart uploads with progress and incomplete-upload cleanup. -->
-		<dependency>
-			<groupId>io.minio</groupId>
-			<artifactId>minio</artifactId>
-			<version>8.5.12</version>
-			<scope>compile</scope>
-		</dependency>
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>
