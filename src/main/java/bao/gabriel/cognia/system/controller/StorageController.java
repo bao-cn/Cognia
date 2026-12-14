@@ -17,7 +17,7 @@ import bao.gabriel.cognia.system.service.ObjectStorageService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,9 +31,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.util.StringUtils;
-
-import java.net.URI;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Admin endpoints for the database-backed S3-compatible object storage.
@@ -100,21 +97,21 @@ public class StorageController {
      * token, so the endpoint is public and redirects to a fresh presigned URL.
      */
     @GetMapping("/avatar/{ownerId}")
-    public ResponseEntity<Void> avatar(@PathVariable Long ownerId) {
+    public ResponseEntity<byte[]> avatar(@PathVariable Long ownerId) {
         User user = userMapper.selectById(ownerId);
         String key = user != null && StringUtils.hasText(user.getUsername())
                 ? "avatar/" + user.getUsername() + "/avatar.webp"
                 : "avatar/" + ownerId + ".webp";
-        String url;
+        byte[] bytes;
         try {
-            url = objectStorageService.presignedUrl(key, 3600).url();
+            bytes = objectStorageService.readObject(key);
         } catch (RuntimeException ex) {
-            url = objectStorageService.presignedUrl("avatar/" + ownerId + ".webp", 3600).url();
+            bytes = objectStorageService.readObject("avatar/" + ownerId + ".webp");
         }
-        return ResponseEntity.status(HttpStatus.FOUND)
-                .location(URI.create(url))
-                .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePublic())
-                .build();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("image/webp"))
+                .cacheControl(CacheControl.noCache())
+                .body(bytes);
     }
 
     @DeleteMapping("/objects")
@@ -133,12 +130,15 @@ public class StorageController {
     }
 
     @GetMapping("/avatar/team/{teamId}")
-    public ResponseEntity<Void> teamAvatar(@PathVariable Long teamId) {
+    public ResponseEntity<byte[]> teamAvatar(@PathVariable Long teamId) {
         Team team = teamMapper.selectById(teamId);
         if (team == null) {
             return ResponseEntity.notFound().build();
         }
-        String url = objectStorageService.presignedUrl("avatar/" + teamId + "/avatar.webp", 3600).url();
-        return ResponseEntity.status(HttpStatus.FOUND).location(java.net.URI.create(url)).build();
+        byte[] bytes = objectStorageService.readObject("avatar/" + teamId + "/avatar.webp");
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("image/webp"))
+                .cacheControl(CacheControl.noCache())
+                .body(bytes);
     }
 }

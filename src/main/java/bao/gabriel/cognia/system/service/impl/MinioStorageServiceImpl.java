@@ -107,7 +107,7 @@ public class MinioStorageServiceImpl implements MinioStorageService {
         // Avatars are rendered by <img> tags without an Authorization header,
         // so persist a stable same-origin URL and let the public avatar
         // endpoint mint a fresh presigned URL on demand.
-        return new StoredObjectResponse(stored.key(), "/api/v1/storage/avatar/" + ownerId,
+        return new StoredObjectResponse(stored.key(), "/api/v1/storage/avatar/" + ownerId + "?v=" + System.currentTimeMillis(),
                 stored.size(), stored.contentType(), stored.uploadedAt());
     }
 

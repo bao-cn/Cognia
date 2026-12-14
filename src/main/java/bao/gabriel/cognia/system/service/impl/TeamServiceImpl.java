@@ -542,7 +542,7 @@ public class TeamServiceImpl implements TeamService {
         Team team = requireTeamById(String.valueOf(teamId));
         requireOwner(team, userId);
         minioStorageService.uploadAvatar(String.valueOf(teamId), teamId, file);
-        String url = "/api/v1/storage/avatar/team/" + teamId;
+        String url = "/api/v1/storage/avatar/team/" + teamId + "?v=" + System.currentTimeMillis();
         team.setLogoUrl(url);
         teamMapper.updateById(team);
         return url;
