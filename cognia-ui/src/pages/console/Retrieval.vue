@@ -103,12 +103,12 @@
             <div class="grid gap-2">
               <Label for="chunk-size">chunk_size</Label>
               <Input id="chunk-size" v-model.number="form.chunkSize" type="number" min="100" max="8000" />
-              <p class="text-xs text-muted-foreground">单个切片的目标字符数（100–8000）。</p>
+              <p class="text-xs text-muted-foreground">目标片长为 100–8000 字符。优先按章节和段落切分，完整表格行、公式和代码块可超过目标片长。</p>
             </div>
             <div class="grid gap-2">
               <Label for="chunk-overlap">chunk_overlap</Label>
               <Input id="chunk-overlap" v-model.number="form.chunkOverlap" type="number" min="0" max="2000" />
-              <p class="text-xs text-muted-foreground">相邻切片重叠字符数，必须小于 chunk_size。</p>
+              <p class="text-xs text-muted-foreground">固定窗口降级时的重叠字符数，必须小于 chunk_size。</p>
             </div>
             <div class="grid gap-2">
               <Label for="top-k">向量召回 top_k</Label>
@@ -138,7 +138,7 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
-            <p class="text-xs text-muted-foreground">压缩提示词已移至 Prompt 配置。</p>
+            <p class="text-xs text-muted-foreground">压缩提示词已移至提示词配置。</p>
             <Button type="button" variant="outline" size="sm" @click="goPromptConfig">
               <IconEdit class="size-4" />
               调整压缩提示词
@@ -149,7 +149,7 @@
         <section class="rounded-xl border bg-card">
           <header class="flex flex-col gap-1 border-b px-4 py-3">
             <h2 class="text-sm font-semibold">图片理解与向量化</h2>
-            <p class="text-xs text-muted-foreground">开启后，图片先由多模态模型生成结构化描述，再用文本向量模型写入知识库；关闭时图片只保存、不参与检索。</p>
+            <p class="text-xs text-muted-foreground">开启后，独立图片、文档内嵌图片和 PDF 含图页会发送给所选模型生成描述，再与 OCR 文字一起向量化。同时关闭视觉向量后独立图片仅保存，文档仍可使用本地 OCR，扫描页可回退到视觉模型识字。</p>
           </header>
           <div class="flex flex-col gap-4 p-4">
             <SettingSwitchRow title="允许图片生成描述并向量化" description="需要配置支持图片输入的聊天模型"
@@ -167,11 +167,38 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
-            <p class="text-xs text-muted-foreground">图生文提示词已移至 Prompt 配置。</p>
+            <p class="text-xs text-muted-foreground">图生文提示词已移至提示词配置。</p>
             <Button type="button" variant="outline" size="sm" @click="goPromptConfig">
               <IconEdit class="size-4" />
               调整图生文提示词
             </Button>
+          </div>
+        </section>
+
+        <section class="rounded-xl border bg-card">
+          <header class="flex flex-col gap-1 border-b px-4 py-3">
+            <h2 class="text-sm font-semibold">视觉向量检索</h2>
+            <p class="text-xs text-muted-foreground">图片和文字分别召回，再按排名融合。启用或切换模型后，可在频道处理记录中补建存量索引。</p>
+          </header>
+          <div class="flex flex-col gap-4 p-4">
+            <SettingSwitchRow title="启用独立视觉索引" description="向视觉向量服务发送文档图片、含图或少文字的 PDF 整页，以及频道提问或首张查询图片。频道问答跳过文本缓存。"
+              :model-value="form.visualEmbeddingEnabled" @update:model-value="form.visualEmbeddingEnabled = $event" />
+            <template v-if="form.visualEmbeddingEnabled">
+              <div class="grid gap-2 md:max-w-md">
+                <Label for="visual-model">视觉向量模型</Label>
+                <Select v-model="form.visualEmbeddingModelId" :disabled="!visualModels.length">
+                  <SelectTrigger id="visual-model" class="w-full"><SelectValue placeholder="选择图文对齐模型" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="model in visualModels" :key="model.id" :value="String(model.id)">
+                      {{ model.providerName }} · {{ model.displayName || model.modelId }} · {{ model.dimension }} 维
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                <p v-if="!visualModels.length" class="text-xs text-muted-foreground">请在模型配置中添加并启用视觉向量模型。</p>
+              </div>
+              <SettingSwitchRow title="将召回图片发送给聊天模型" description="仅发送给支持图片的聊天模型，每次最多 3 张。关闭后仅传递文字和来源。"
+                :model-value="form.visualContextEnabled" @update:model-value="form.visualContextEnabled = $event" />
+            </template>
           </div>
         </section>
 
@@ -308,12 +335,14 @@ const form = reactive({
   semanticCacheTtlMinutes: 60, semanticCacheMaxEntries: 500,
   retrievalCacheTtlMinutes: 1440, retrievalCacheMaxEntries: 1000, titleGenerationEnabled: true,
   contextCompressionThreshold: 80, imageEmbeddingEnabled: false, imageCaptionModelId: '',
+  visualEmbeddingEnabled: false, visualEmbeddingModelId: '', visualContextEnabled: false,
 })
 const models = ref<ModelConfig[]>([])
 const snapshot = ref('')
 
 const chatModels = computed(() => models.value.filter(item => item.modelType === 'CHAT' && item.enabled))
 const embeddingModels = computed(() => models.value.filter(item => item.modelType === 'EMBEDDING' && item.enabled))
+const visualModels = computed(() => models.value.filter(item => item.modelType === 'VISUAL_EMBEDDING' && item.enabled))
 const rerankModels = computed(() => models.value.filter(item => item.modelType === 'RERANK' && item.enabled))
 const isDirty = computed(() => JSON.stringify(buildPayload()) !== snapshot.value)
 
@@ -338,6 +367,9 @@ function apply(value: RagSettings) {
   form.retrievalCacheMaxEntries = value.retrievalCacheMaxEntries ?? 1000
   form.titleGenerationEnabled = value.titleGenerationEnabled ?? true
   form.contextCompressionThreshold = value.contextCompressionThreshold ?? 80
+  form.visualEmbeddingEnabled = value.visualEmbeddingEnabled ?? false
+  form.visualEmbeddingModelId = value.visualEmbeddingModelId ? String(value.visualEmbeddingModelId) : ''
+  form.visualContextEnabled = value.visualContextEnabled ?? false
   form.imageEmbeddingEnabled = value.imageEmbeddingEnabled ?? false
   form.imageCaptionModelId = value.imageCaptionModelId ? String(value.imageCaptionModelId) : ''
   snapshot.value = JSON.stringify(buildPayload())
@@ -364,6 +396,9 @@ function buildPayload(): UpdateRagSettingsPayload {
     retrievalCacheMaxEntries: form.retrievalCacheMaxEntries,
     titleGenerationEnabled: form.titleGenerationEnabled,
     contextCompressionThreshold: form.contextCompressionThreshold,
+    visualEmbeddingEnabled: form.visualEmbeddingEnabled,
+    visualEmbeddingModelId: form.visualEmbeddingEnabled ? Number(form.visualEmbeddingModelId) : undefined,
+    visualContextEnabled: form.visualEmbeddingEnabled && form.visualContextEnabled,
     imageEmbeddingEnabled: form.imageEmbeddingEnabled,
     imageCaptionModelId: form.imageCaptionModelId ? Number(form.imageCaptionModelId) : undefined,
   }
@@ -386,6 +421,10 @@ async function loadAll() {
 async function save() {
   if (!form.embeddingModelId) {
     toast.error('请选择向量模型')
+    return
+  }
+  if (form.visualEmbeddingEnabled && !visualModels.value.some(item => String(item.id) === form.visualEmbeddingModelId)) {
+    toast.error('请选择已启用的视觉向量模型')
     return
   }
   if (form.rerankEnabled && !form.rerankModelId) {

@@ -45,7 +45,7 @@ defineProps<{
 </script>
 
 <template>
-  <SidebarGroup>
+  <SidebarGroup class="shrink-0">
     <SidebarMenu>
       <template v-for="item in items" :key="item.title">
         <!-- 有子项：可折叠的一级菜单 -->

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { computed, onMounted, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { teamApi } from '@/api'
@@ -139,7 +140,7 @@ onMounted(fetchTeams)
           <TableRow v-for="team in rows" :key="team.id">
             <TableCell>
               <div class="flex items-center gap-2">
-                <img :src="team.logoUrl || '/logo.png'" :alt="team.name" class="size-8 rounded-lg border object-cover" />
+                <img :src="resourceUrl(team.logoUrl || '/logo.png')" :alt="team.name" class="size-8 rounded-lg border object-cover" />
                 <router-link :to="`/${team.slug}`" class="font-medium hover:underline">{{ team.name }}</router-link>
               </div>
             </TableCell>

@@ -83,7 +83,7 @@ onMounted(() => {
         <div class="flex flex-col gap-1">
           <span class="text-sm font-medium">记录 {{ debugStore.hardcodedUsername }} 的全部对话</span>
           <span class="text-xs text-muted-foreground">
-            开启后，该用户的每次对话都会生成 trace，并在前台显示悬浮入口；无需在输入框手动开启。
+            开启后，该用户的每次对话都会生成 trace，并在顶部显示开发链路入口；无需在输入框手动开启。
           </span>
         </div>
         <div class="flex items-center gap-3">

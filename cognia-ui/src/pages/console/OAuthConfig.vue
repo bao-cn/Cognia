@@ -13,7 +13,9 @@ import { IconBrandGithub, IconKey, IconLogin2, IconRefresh } from '@tabler/icons
 import { oauthApi, type AdminOAuthProvider } from '@/api/oauth'
 import { settingsApi } from '@/api'
 import type { AdminSiteSettings } from '@/types/api'
+import { useSiteStore } from '@/stores/site'
 
+const siteStore = useSiteStore()
 const providers = ref<AdminOAuthProvider[]>([])
 const loading = ref(false)
 const saving = ref(false)
@@ -25,9 +27,11 @@ const clearSecret = ref(false)
 const origin = window.location.origin
 const twoFactorEnabled = ref(false)
 const emailCodeLoginEnabled = ref(false)
+const passwordResetEnabled = ref(false)
 const settings = ref<AdminSiteSettings | null>(null)
 const savingTwoFactor = ref(false)
 const savingEmailCode = ref(false)
+const savingPasswordReset = ref(false)
 
 async function load() {
   loading.value = true; error.value = ''
@@ -37,6 +41,7 @@ async function load() {
     settings.value = config
     twoFactorEnabled.value = Boolean(config.twoFactorEnabled)
     emailCodeLoginEnabled.value = Boolean(config.emailCodeLoginEnabled)
+    passwordResetEnabled.value = Boolean(config.passwordResetEnabled)
   } catch (e) { error.value = e instanceof Error ? e.message : '加载失败' } finally { loading.value = false }
 }
 function openEdit(p: AdminOAuthProvider) {
@@ -88,6 +93,26 @@ async function toggleTwoFactor(enabled: boolean) {
     toast.error(e instanceof Error ? e.message : '保存失败')
   } finally { savingTwoFactor.value = false }
 }
+
+async function togglePasswordReset(enabled: boolean) {
+  if (!settings.value || savingPasswordReset.value) return
+  if (enabled && !settings.value.smtpEnabled) {
+    toast.error('请先在邮件服务中启用 SMTP 发信')
+    return
+  }
+  savingPasswordReset.value = true
+  try {
+    const updated = await settingsApi.update({ ...settings.value, passwordResetEnabled: enabled })
+    settings.value = updated
+    passwordResetEnabled.value = Boolean(updated.passwordResetEnabled)
+    await siteStore.load(true)
+    toast.success(enabled ? '已允许用户忘记密码并修改' : '已关闭忘记密码功能')
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '保存失败')
+  } finally {
+    savingPasswordReset.value = false
+  }
+}
 onMounted(load)
 </script>
 
@@ -98,6 +123,7 @@ onMounted(load)
         <h1 class="flex items-center gap-2 text-xl font-semibold"><IconLogin2 class="size-5 text-muted-foreground" />登录方式</h1>
         <p class="text-sm text-muted-foreground">配置 OIDC 授权码模式与 Apple / Google / GitHub 第三方登录。密钥仅保存在服务端。</p>
       </div>
+      <Button as-child size="sm" variant="outline" class="ml-auto"><RouterLink to="/console/system/plugin-oauth">插件授权</RouterLink></Button>
       <Button variant="outline" size="sm" :disabled="loading" @click="load"><IconRefresh class="mr-1" />刷新</Button>
     </div>
     <Alert><AlertDescription>回调地址格式：<code>{{ origin }}/oauth/callback?provider=CODE</code>，请同步配置到第三方平台。OIDC 可只填 Issuer，系统会自动发现端点。</AlertDescription></Alert>
@@ -121,6 +147,13 @@ onMounted(load)
           <p class="text-xs text-muted-foreground">需在邮件服务中启用 SMTP 发信后才能开启；关闭后登录页不显示该方式。</p>
         </div>
         <Switch :model-value="emailCodeLoginEnabled" :disabled="savingEmailCode || !settings?.smtpEnabled" @update:model-value="toggleEmailCode" />
+      </div>
+      <div class="flex items-center justify-between gap-4 border-t p-4">
+        <div class="flex flex-col gap-1">
+          <p class="text-sm font-medium">忘记密码</p>
+          <p class="text-xs text-muted-foreground">允许用户通过邮箱验证码自助重置密码；关闭后登录页不显示忘记密码入口。需启用 SMTP 发信。</p>
+        </div>
+        <Switch :model-value="passwordResetEnabled" :disabled="savingPasswordReset || !settings?.smtpEnabled" @update:model-value="togglePasswordReset" />
       </div>
     </section>
     <div v-if="!loading" class="grid gap-4 md:grid-cols-2">

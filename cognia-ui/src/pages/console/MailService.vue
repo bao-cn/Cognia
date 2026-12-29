@@ -15,8 +15,8 @@ import { Switch } from '@/components/ui/switch'
 import { Spinner } from '@/components/ui/spinner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { IconEye, IconMail, IconRefresh, IconSend } from '@tabler/icons-vue'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { IconPencil, IconSearch, IconEye, IconMail, IconRefresh, IconSend } from '@tabler/icons-vue'
 
 const userStore = useUserStore()
 const canUpdate = computed(() => userStore.hasPermission('settings:update'))
@@ -30,11 +30,30 @@ const passwordConfigured = ref(false)
 const testRecipient = ref(userStore.profile?.email ?? '')
 const templates = ref<MailTemplate[]>([])
 const templateSaving = ref<string | null>(null)
-const templateError = ref('')
 const previewOpen = ref(false)
 const previewSubject = ref('')
 const previewHtml = ref('')
 const previewLoading = ref(false)
+const draft = ref<MailTemplate>()
+const confirmingReset = ref(false)
+const query = ref('')
+const group = ref('全部')
+function category(code: string) {
+  if (code.startsWith('CHANNEL_')) return '频道通知'
+  if (code.startsWith('TEAM_')) return '团队通知'
+  if (['REGISTER_CODE','LOGIN_CODE','PASSWORD_RESET'].includes(code)) return '账号安全'
+  return '系统通知'
+}
+const categories = computed(() => [...new Set(templates.value.map(t => category(t.code)))])
+const groups = computed(() => categories.value.map(name => ({
+  name,
+  items: templates.value.filter(t => category(t.code) === name && (group.value === '全部' || name === group.value)
+    && [t.code, t.name, t.subject, t.description, t.content].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())),
+})).filter(section => section.items.length))
+function edit(template: MailTemplate) {
+  confirmingReset.value = false
+  draft.value = { ...template }
+}
 
 const form = reactive({
   smtpEnabled: false,
@@ -131,6 +150,7 @@ async function saveTemplate(template: MailTemplate) {
     })
     const index = templates.value.findIndex(item => item.code === template.code)
     if (index >= 0) templates.value[index] = updated
+    draft.value = undefined
     toast.success('邮件模板已保存')
   } catch (e: any) {
     toast.error(e?.message || '保存模板失败')
@@ -145,6 +165,7 @@ async function resetTemplate(template: MailTemplate) {
     const updated = await settingsApi.resetMailTemplate(template.code)
     const index = templates.value.findIndex(item => item.code === template.code)
     if (index >= 0) templates.value[index] = updated
+    edit(updated)
     toast.success('已恢复默认模板')
   } catch (e: any) {
     toast.error(e?.message || '恢复默认模板失败')
@@ -171,6 +192,10 @@ async function preview(template: MailTemplate) {
 }
 
 function insertVariable(template: MailTemplate, name: string) {
+  if (name === 'siteLogo') {
+    template.content += '\n<img src="{{siteLogo}}" alt="{{siteName}}" width="48" style="display:block;height:auto">'
+    return
+  }
   template.content += `{{${name}}}`
 }
 
@@ -178,14 +203,14 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 p-4 md:p-6">
+  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="flex flex-col gap-1">
         <h1 class="flex items-center gap-2 text-xl font-semibold">
           <IconMail class="size-5 text-muted-foreground" />
           邮件服务
         </h1>
-        <p class="text-sm text-muted-foreground">配置发信服务、发送测试邮件，并维护系统通知与频道通知的邮件模板。</p>
+        <p class="text-sm text-muted-foreground">配置发信服务、发送测试邮件，并管理各类通知的邮件模板。</p>
       </div>
       <Button variant="outline" size="sm" :disabled="loading" @click="load">
         <IconRefresh class="mr-1 size-4" />重新加载
@@ -285,66 +310,74 @@ onMounted(load)
         </fieldset>
       </TabsContent>
 
-      <TabsContent value="templates">
-        <fieldset :disabled="!canUpdate" class="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-          <section class="rounded-xl border bg-card">
-            <header class="flex items-center justify-between border-b px-4 py-3">
-              <div>
-                <h2 class="text-sm font-semibold">邮件模板</h2>
-                <p class="mt-1 text-xs text-muted-foreground">支持验证码、SMTP 测试、频道管理通知与频道订阅通知；正文为 HTML 片段。</p>
+      <TabsContent value="templates" class="space-y-5">
+        <div class="relative">
+          <IconSearch class="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+          <Input v-model="query" type="search" class="pl-9" placeholder="搜索模板名称、主题或正文" />
+        </div>
+        <nav class="flex flex-wrap gap-1" aria-label="邮件模板分类">
+          <Button v-for="name in ['全部', ...categories]" :key="name" size="sm"
+            :variant="group === name ? 'secondary' : 'ghost'" :aria-pressed="group === name" @click="group = name">{{ name }}</Button>
+        </nav>
+        <p v-if="!groups.length" class="py-12 text-center text-sm text-muted-foreground">没有匹配的邮件模板</p>
+        <section v-for="section in groups" :key="section.name" class="space-y-2">
+          <h2 class="text-sm font-medium text-muted-foreground">{{ section.name }}</h2>
+          <div class="divide-y overflow-hidden rounded-xl border bg-card">
+            <div v-for="item in section.items" :key="item.code" class="flex flex-wrap items-center gap-2 px-4 py-3">
+              <div class="min-w-0 flex-1 basis-40">
+                <h3 class="text-sm font-medium">{{ item.name }}</h3>
+                <p class="mt-1 truncate text-xs text-muted-foreground" data-i18n-skip>{{ item.subject }}</p>
               </div>
-              <Badge variant="outline">{{ templates.length }} 个模板</Badge>
-            </header>
-            <p v-if="templateError" class="border-b px-4 py-3 text-xs text-destructive">{{ templateError }}</p>
-            <div v-if="templates.length === 0" class="p-4 text-sm text-muted-foreground">暂无邮件模板</div>
-            <div v-else class="flex flex-col divide-y">
-              <div v-for="template in templates" :key="template.code" class="flex flex-col gap-3 p-4">
-                <div class="flex flex-wrap items-start justify-between gap-2">
-                  <div class="flex flex-col gap-0.5">
-                    <div class="flex items-center gap-2">
-                      <h3 class="text-sm font-semibold">{{ template.name }}</h3>
-                      <Badge variant="secondary" class="font-mono text-xs">{{ template.code }}</Badge>
-                    </div>
-                    <p class="text-xs text-muted-foreground">{{ template.description }}</p>
-                  </div>
-                  <span class="text-xs text-muted-foreground">{{ template.updatedAt ? `更新于 ${template.updatedAt}` : '' }}</span>
-                </div>
-                <div class="grid gap-2">
-                  <Label :for="`subject-${template.code}`">邮件主题</Label>
-                  <Input :id="`subject-${template.code}`" v-model="template.subject" maxlength="255" />
-                </div>
-                <div class="grid gap-2">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <Label :for="`content-${template.code}`">邮件正文</Label>
-                    <div class="flex flex-wrap gap-1.5">
-                      <button v-for="placeholder in template.placeholders" :key="placeholder" type="button"
-                        class="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs hover:bg-muted"
-                        @click="insertVariable(template, placeholder)">&#123;&#123;{{ placeholder }}&#125;&#125;</button>
-                    </div>
-                  </div>
-                  <HtmlCodeEditor :id="`content-${template.code}`" v-model="template.content" :rows="14"
-                    placeholder="在此编写 HTML 邮件内容..." />
-                </div>
-                <div class="flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" :disabled="previewLoading" @click="preview(template)">
-                    <Spinner v-if="previewLoading" class="mr-2" /><IconEye v-else class="mr-1" />预览
-                  </Button>
-                  <Button variant="outline" :disabled="templateSaving === template.code" @click="resetTemplate(template)">恢复默认</Button>
-                  <Button :disabled="templateSaving === template.code" @click="saveTemplate(template)">
-                    <Spinner v-if="templateSaving === template.code" class="mr-2" />保存模板
-                  </Button>
-                </div>
-              </div>
+              <Button size="sm" variant="outline" :disabled="previewLoading" @click="preview(item)"><IconEye />预览</Button>
+              <Button v-if="canUpdate" size="sm" variant="ghost" @click="edit(item)"><IconPencil />编辑</Button>
             </div>
-          </section>
-        </fieldset>
+          </div>
+        </section>
       </TabsContent>
     </Tabs>
 
+    <Dialog :open="!!draft" @update:open="v => { if (!v && !templateSaving) draft = undefined }">
+      <DialogContent v-if="draft" class="max-h-[88dvh] overflow-y-auto sm:max-w-3xl" :show-close-button="!templateSaving">
+        <DialogHeader>
+          <DialogTitle>{{ draft.name }}</DialogTitle>
+          <DialogDescription>{{ draft.description }}</DialogDescription>
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="secondary" class="font-mono">{{ draft.code }}</Badge>
+            <span v-if="draft.updatedAt">更新于 {{ draft.updatedAt }}</span>
+          </div>
+        </DialogHeader>
+        <fieldset :disabled="!!templateSaving" class="grid min-w-0 gap-3">
+          <Label for="mail-subject">邮件主题</Label>
+          <Input id="mail-subject" v-model="draft.subject" maxlength="255" />
+          <div class="flex flex-wrap items-center gap-2">
+            <Label for="mail-content">邮件正文</Label>
+            <Button v-for="placeholder in draft.placeholders" :key="placeholder" size="sm" variant="secondary"
+              class="h-6 px-2 font-mono text-xs" @click="insertVariable(draft, placeholder)">
+              <span v-if="placeholder === 'siteLogo'" class="font-sans">站点 Logo</span>&#123;&#123;{{ placeholder }}&#125;&#125;</Button>
+          </div>
+          <HtmlCodeEditor id="mail-content" v-model="draft.content" :rows="14" placeholder="在此编写 HTML 邮件内容..." />
+        </fieldset>
+        <DialogFooter v-if="confirmingReset" class="flex-wrap">
+          <p class="mr-auto self-center text-sm">恢复默认将覆盖当前模板和未保存的更改。</p>
+          <Button variant="outline" :disabled="!!templateSaving" @click="confirmingReset = false">取消</Button>
+          <Button variant="destructive" :disabled="!!templateSaving" @click="resetTemplate(draft)">确认恢复</Button>
+        </DialogFooter>
+        <DialogFooter v-else>
+          <Button variant="ghost" class="sm:mr-auto" :disabled="!!templateSaving" @click="confirmingReset = true">恢复默认</Button>
+          <Button variant="outline" :disabled="previewLoading || !!templateSaving" @click="preview(draft)"><IconEye />预览</Button>
+          <Button :disabled="!!templateSaving || previewLoading || !draft.subject.trim() || !draft.content.trim()" @click="saveTemplate(draft)">
+            <Spinner v-if="templateSaving" />保存模板
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <Dialog v-model:open="previewOpen">
-      <DialogContent class="max-w-3xl">
-        <DialogHeader><DialogTitle>{{ previewSubject || '邮件预览' }}</DialogTitle></DialogHeader>
-        <iframe :srcdoc="previewHtml" class="h-[60vh] w-full rounded-md border" sandbox="" />
+      <DialogContent class="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle class="break-all">{{ previewSubject || '邮件预览' }}</DialogTitle>
+          <DialogDescription>使用示例数据展示邮件内容，不会发送邮件。</DialogDescription>
+        </DialogHeader>
+        <iframe title="邮件预览" :srcdoc="previewHtml" class="h-[60vh] w-full rounded-md border" sandbox="" />
       </DialogContent>
     </Dialog>
   </div>

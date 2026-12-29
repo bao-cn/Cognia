@@ -29,6 +29,7 @@ const uid = useId().replace(/:/g, '')
 const props = withDefaults(defineProps<{
   data: TrendPoint[]
   series?: SeriesConfig[]
+  monthly?: boolean
   height?: number
 }>(), {
   series: () => [
@@ -94,19 +95,27 @@ const areaColors = computed(() => props.series.map(item => `url(#fill-${uid}-${i
 const lineColors = computed(() => colors.value)
 const x = (d: any) => d.dateValue
 
+const ticks = computed(() => {
+  const rows = chartData.value
+  const count = Math.min(rows.length, 6)
+  return Array.from({ length: count }, (_, i) =>
+    rows[Math.round(i * (rows.length - 1) / Math.max(count - 1, 1))].dateValue.getTime())
+})
+
 function formatDate(value: number | Date) {
   const date = new Date(value)
-  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+  if (props.monthly) return date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit' })
+  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', year: props.data.length > 90 ? '2-digit' : undefined })
 }
 </script>
 
 <template>
   <ChartContainer :config="chartConfig" class="w-full" :cursor="true" :style="{ height: `${height}px` }">
-    <VisXYContainer :data="chartData" :svg-defs="svgDefs" :margin="{ left: -20, right: 12, top: 12, bottom: 0 }"
+    <VisXYContainer :data="chartData" :svg-defs="svgDefs" :margin="{ left: 4, right: 28, top: 12, bottom: 0 }"
       :y-domain="yDomain">
       <VisArea :x="x" :y="areaYAccessors" :color="areaColors" :opacity="1" />
       <VisLine :x="x" :y="lineYAccessors" :color="lineColors" :line-width="1.5" />
-      <VisAxis type="x" :x="x" :tick-line="false" :domain-line="false" :grid-line="false" :num-ticks="6"
+      <VisAxis type="x" :x="x" :tick-line="false" :domain-line="false" :grid-line="false" :tick-values="ticks"
         :tick-format="formatDate" />
       <VisAxis type="y" :num-ticks="4" :tick-line="false" :domain-line="false"
         :tick-format="(value: number) => Math.round(value).toString()" />

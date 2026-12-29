@@ -70,7 +70,7 @@
             <div class="grid gap-4 p-4 lg:grid-cols-[180px_minmax(0,1fr)]">
               <div class="flex flex-col items-center gap-2">
                 <div class="flex h-24 w-full items-center justify-center rounded-lg border bg-muted/30 p-3">
-                  <img :src="form.logoUrl || '/logo.png'" alt="站点 Logo 预览" class="max-h-16 max-w-full object-contain" />
+                  <img :src="resourceUrl(form.logoUrl || '/logo.png')" alt="站点 Logo 预览" class="max-h-16 max-w-full object-contain" />
                 </div>
                 <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" @change="onLogoSelected" />
                 <Button type="button" variant="outline" size="sm" :disabled="logoUploading || !canUpdate" @click="logoInput?.click()">
@@ -820,6 +820,7 @@
 </template>
 
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { legalApi, settingsApi } from '@/api'

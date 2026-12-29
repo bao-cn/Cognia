@@ -272,21 +272,27 @@
           <DialogTitle>拉取模型 · {{ fetchProvider?.name }}</DialogTitle>
           <DialogDescription>从供应商 /models 接口读取并选择需要接入的模型。</DialogDescription>
         </DialogHeader>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <Label class="text-xs">添加到</Label>
           <Select v-model="bulkType">
             <SelectTrigger class="w-40"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="CHAT">聊天模型</SelectItem>
               <SelectItem value="EMBEDDING">向量模型</SelectItem>
+              <SelectItem value="VISUAL_EMBEDDING">视觉向量模型</SelectItem>
               <SelectItem value="RERANK">重排模型</SelectItem>
             </SelectContent>
           </Select>
-          <template v-if="bulkType === 'EMBEDDING'">
+          <template v-if="bulkType === 'EMBEDDING' || bulkType === 'VISUAL_EMBEDDING'">
             <Label class="text-xs">向量维度</Label>
             <Input v-model.number="bulkDimension" type="number" min="1" class="w-28" />
           </template>
           <span class="text-xs text-muted-foreground">已选 {{ selectedRemote.length }} 个</span>
+        </div>
+        <div v-if="bulkType === 'VISUAL_EMBEDDING'" class="grid gap-2">
+          <Label for="visual-model-id">手动输入视觉模型 ID</Label>
+          <Input id="visual-model-id" v-model.trim="manualVisualId" placeholder="jina-clip-v2" />
+          <p class="text-xs text-muted-foreground">可直接填写模型 ID，接口需支持 Jina 格式的图文向量请求。维度与文本模型独立。</p>
         </div>
         <div class="max-h-72 overflow-y-auto rounded-lg border">
           <div v-if="fetching" class="flex h-40 items-center justify-center"><Spinner /></div>
@@ -306,7 +312,7 @@
         </div>
         <DialogFooter>
           <Button variant="outline" @click="fetchDialogOpen = false">取消</Button>
-          <Button :disabled="saving || selectedRemote.length === 0" @click="addSelectedModels">
+          <Button :disabled="saving || modelsToAdd.length === 0" @click="addSelectedModels">
             <Spinner v-if="saving" class="mr-2" />添加所选
           </Button>
         </DialogFooter>
@@ -332,6 +338,7 @@
                 <SelectContent>
                   <SelectItem value="CHAT">聊天模型</SelectItem>
                   <SelectItem value="EMBEDDING">向量模型</SelectItem>
+                  <SelectItem value="VISUAL_EMBEDDING">视觉向量模型</SelectItem>
                   <SelectItem value="RERANK">重排模型</SelectItem>
                 </SelectContent>
               </Select>
@@ -548,7 +555,16 @@ const modelForm = reactive({
   reasoningLevels: [] as ReasoningLevel[],
 })
 
-const existingModelIds = computed(() => new Set(configs.value.map(item => item.modelId)))
+const manualVisualId = ref('')
+const existingModelIds = computed(() => new Set(configs.value
+  .filter(item => item.providerId === fetchProvider.value?.id && item.modelType === bulkType.value)
+  .map(item => item.modelId)))
+const modelsToAdd = computed(() => {
+  const ids = new Set(selectedRemote.value)
+  if (bulkType.value === 'VISUAL_EMBEDDING' && manualVisualId.value)
+    ids.add(manualVisualId.value)
+  return [...ids].filter(id => !existingModelIds.value.has(id))
+})
 
 async function loadOllama() {
   try {
@@ -601,6 +617,7 @@ function openOllamaFetch() {
   }
   remoteModels.value = ollamaStatus.value.models.map(name => ({ id: name, ownedBy: 'Ollama' }))
   selectedRemote.value = []
+  manualVisualId.value = ''
   fetchDialogOpen.value = true
 }
 
@@ -706,6 +723,7 @@ async function openFetch(provider: ModelProvider) {
   fetchProvider.value = provider
   remoteModels.value = []
   selectedRemote.value = []
+  manualVisualId.value = ''
   fetchDialogOpen.value = true
   fetching.value = true
   try {
@@ -722,16 +740,21 @@ async function openFetch(provider: ModelProvider) {
 async function addSelectedModels() {
   if (!fetchProvider.value)
     return
+  if (bulkType.value === 'VISUAL_EMBEDDING' && (!Number.isInteger(bulkDimension.value)
+      || bulkDimension.value < 1 || bulkDimension.value > 16000)) {
+    toast.error('请填写 1–16000 的视觉向量维度')
+    return
+  }
   saving.value = true
   try {
-    for (const modelId of selectedRemote.value) {
+    for (const modelId of modelsToAdd.value) {
       if (existingModelIds.value.has(modelId))
         continue
       const payload: SaveModelConfigPayload = {
         providerId: fetchProvider.value.id,
         modelId,
         modelType: bulkType.value,
-        dimension: bulkType.value === 'EMBEDDING' ? bulkDimension.value : undefined,
+        dimension: ['EMBEDDING', 'VISUAL_EMBEDDING'].includes(bulkType.value) ? bulkDimension.value : undefined,
         displayName: modelId,
         enabled: true,
         visible: bulkType.value === 'CHAT',
@@ -739,7 +762,7 @@ async function addSelectedModels() {
       }
       await modelApi.saveConfig(payload)
     }
-    toast.success(`已添加 ${selectedRemote.value.length} 个模型`)
+    toast.success(`已添加 ${modelsToAdd.value.length} 个模型`)
     fetchDialogOpen.value = false
     await loadAll()
     activeTab.value = 'models'
@@ -868,7 +891,7 @@ async function saveModel() {
 
 
 function typeLabel(type: ModelType) {
-  return type === 'CHAT' ? '聊天' : type === 'EMBEDDING' ? '向量' : '重排'
+  return type === 'CHAT' ? '聊天' : type === 'EMBEDDING' ? '向量' : type === 'VISUAL_EMBEDDING' ? '视觉向量' : '重排'
 }
 
 onMounted(() => void loadAll())

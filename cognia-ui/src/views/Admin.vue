@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AppSidebar from "@/components/AppSidebar.vue"
-import NotificationBell from "@/components/NotificationBell.vue"
+import WindowActions from "@/components/WindowActions.vue"
+import { useUserStore } from '@/stores/user'
 import { useSiteStore } from "@/stores/site"
 import {
   SidebarInset,
@@ -17,6 +18,7 @@ import {
   IconMail,
   IconThumbUp,
 } from "@tabler/icons-vue"
+const user = useUserStore()
 const data = {
   navMain: [
     {
@@ -73,13 +75,16 @@ const data = {
           url: "/console/system/oauth",
         },
         {
+          title: "插件授权",
+          url: "/console/system/plugin-oauth",
+        },
+        {
           title: "模型配置",
           url: "/console/system/model",
         },
-        {
-          title: "工具配置",
-          url: "/console/system/tool",
-        },
+        ...(user.hasPermission('tool:read') || user.hasPermission('settings:read')
+          ? [{ title: '工具配置', url: '/console/system/tool' }] : []),
+        ...(user.hasPermission('skill:read') ? [{ title: '技能管理', url: '/console/skills' }] : []),
         {
           title: "检索参数配置",
           url: "/console/system/retrieval",
@@ -89,7 +94,7 @@ const data = {
           url: "/console/system/ingestion",
         },
         {
-          title: "Prompt 配置",
+          title: "提示词配置",
           url: "/console/system/prompt",
         },
         {
@@ -155,10 +160,9 @@ const siteStore = useSiteStore()
     <AppSidebar variant="inset" :isAdmin="true" :data="data" :logo="siteStore.logo"
       :title="siteStore.siteName + ' Console'" :badge_status="true" :badge_value="'Beta'" />
     <SidebarInset class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
-      <!-- <SiteHeader class="z-99 shrink-0 rounded-t-xl bg-background" /> -->
-      <div class="flex h-12 shrink-0 items-center justify-end border-b px-4">
-        <NotificationBell />
-      </div>
+      <header class="flex h-12 shrink-0 items-center justify-end border-b px-4">
+        <WindowActions />
+      </header>
       <div class="@container/main flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
         <router-view v-slot="{ Component }">
           <KeepAlive include="ChannelDetail">
