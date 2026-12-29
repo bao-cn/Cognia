@@ -286,9 +286,7 @@ async function finishRegistration(): Promise<void> {
     if (oauthRegistration.value) {
       const result = await oauthApi.completeRegistration(oauthRegistration.value.token, form.username.trim())
       if (!result.login) throw new Error('注册失败，请重试')
-      userStore.applyTokens(result.login.accessToken, result.login.refreshToken)
-      userStore.setProfile(result.login.user)
-      userStore.initialized = true
+      await userStore.finishLogin(result.login)
       sessionStorage.removeItem('cognia:oauth-registration')
       await afterRegistration()
       return

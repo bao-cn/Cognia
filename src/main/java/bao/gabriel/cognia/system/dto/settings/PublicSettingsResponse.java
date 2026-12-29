@@ -21,6 +21,7 @@ public record PublicSettingsResponse(
         boolean loginCaptchaEnabled,
         boolean twoFactorEnabled,
         boolean emailCodeLoginEnabled,
+        boolean passwordResetEnabled,
         boolean appleLoginEnabled,
         boolean googleLoginEnabled,
         boolean turnstileConfigured,

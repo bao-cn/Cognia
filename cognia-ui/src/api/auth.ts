@@ -6,12 +6,25 @@ import type {
   LoginPayload,
   LoginResult,
   LoginTwoFactorPayload,
+  PasswordResetPayload,
   RegisterPayload,
   SendCodeResult,
   UserProfile,
 } from '@/types/api'
 
+export interface LoginDevice {
+  id: string
+  name: string
+  ip: string
+  mobile: boolean
+  current: boolean
+  loginTime?: number
+  lastActiveTime?: number
+}
+
 export const authApi = {
+  devices: () => http.get<LoginDevice[]>('/auth/devices'),
+  revokeDevice: (id: string) => http.delete('/auth/devices/' + encodeURIComponent(id)),
   sendRegisterCode(email: string, turnstileToken?: string): Promise<SendCodeResult> {
     return http.post<SendCodeResult>('/auth/register/code', { email, turnstileToken })
   },
@@ -42,14 +55,20 @@ export const authApi = {
   loginEmailCode(payload: LoginEmailCodePayload): Promise<LoginResult> {
     return http.post<LoginResult>('/auth/login/email-code', payload)
   },
+  sendPasswordResetCode(account: string, turnstileToken?: string): Promise<SendCodeResult> {
+    return http.post<SendCodeResult>('/auth/password/forgot/code', { account, turnstileToken })
+  },
+  resetPassword(payload: PasswordResetPayload): Promise<void> {
+    return http.post<void>('/auth/password/reset', payload)
+  },
   verifyRegisterCode(email: string, code: string): Promise<void> {
     return http.post<void>('/auth/register/verify-code', { email, code })
   },
   refresh(refreshToken: string): Promise<LoginResult> {
     return http.post<LoginResult>('/auth/refresh', { refreshToken })
   },
-  logout(): Promise<void> {
-    return http.post<void>('/auth/logout')
+  logout(access?: string): Promise<void> {
+    return http.post<void>('/auth/logout', undefined, access ? { headers: { Authorization: 'Bearer ' + access } } : undefined)
   },
   me(): Promise<UserProfile> {
     return http.get<UserProfile>('/auth/me')

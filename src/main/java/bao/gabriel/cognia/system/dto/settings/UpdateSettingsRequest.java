@@ -47,6 +47,7 @@ public record UpdateSettingsRequest(
         Boolean loginCaptchaEnabled,
         Boolean twoFactorEnabled,
         Boolean emailCodeLoginEnabled,
+        Boolean passwordResetEnabled,
         Boolean registrationEmailWhitelistEnabled,
 
         @Size(max = 50, message = "邮箱白名单最多 50 项")

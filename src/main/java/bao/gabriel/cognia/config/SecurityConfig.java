@@ -61,6 +61,9 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/login/options", "/api/v1/auth/login/code", "/api/v1/auth/login/email-code",
                                 "/api/v1/auth/login/2fa",
+                                "/api/v1/auth/password/forgot/code",
+                                "/api/v1/auth/password/reset",
+                                "/api/v1/auth/desktop/restore", "/api/v1/auth/desktop/logout",
                                 "/api/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/settings/public",
@@ -75,7 +78,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/register/check-email",
                                 "/api/v1/auth/register/check-username",
                                 "/api/v1/auth/register/suggestions").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/link", "/api/v1/auth/oauth/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/oauth/link", "/api/v1/auth/oauth/register", "/api/v1/auth/oauth/plugin-return").permitAll()
                         .requestMatchers("/api/v1/public/**", "/error", "/favicon.ico").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/bots/callback/**").permitAll()
                         .anyRequest().authenticated())

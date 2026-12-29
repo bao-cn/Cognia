@@ -28,6 +28,8 @@ public class AccessSession implements Serializable {
 
     private String jti;
     private String refreshJti;
+    private String deviceId;
+    private String webId;
 
     @Builder.Default
     private List<String> roles = new ArrayList<>();

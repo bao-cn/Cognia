@@ -4,9 +4,11 @@ import { computed, onMounted, onUnmounted, reactive, ref } from "vue"
 import { useRoute, useRouter } from "vue-router"
 import { toast } from "vue-sonner"
 import { cn } from "cn"
+import { desktopSession } from '@/utils/token'
 import { authApi } from '@/api'
 import type { LoginOptions } from '@/types/api'
 import { useUserStore } from "@/stores/user"
+import { oauthIcon } from '@/lib/oauth-icons'
 import { oauthApi, type PublicOAuthProvider } from '@/api/oauth'
 import { useSiteStore } from "@/stores/site"
 import TurnstileWidget from '@/components/TurnstileWidget.vue'
@@ -29,13 +31,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Spinner } from '@/components/ui/spinner'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
-
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 const props = defineProps<{
   class?: HTMLAttributes["class"]
 }>()
@@ -70,6 +66,7 @@ let cooldownTimer: ReturnType<typeof setInterval> | undefined
 const oauthProviders = ref<PublicOAuthProvider[]>([])
 
 onMounted(async () => {
+  void siteStore.load(true)
   try { oauthProviders.value = await oauthApi.providers() } catch { oauthProviders.value = [] }
 })
 
@@ -217,6 +214,12 @@ function resolveRedirect(): string {
   return '/chat'
 }
 
+async function retrySession() {
+  if (userStore.loading || submitting.value) return
+  await userStore.restoreSession()
+  if (userStore.isLoggedIn) await router.replace(resolveRedirect())
+}
+
 async function handleSubmit(): Promise<void> {
   if (!validate()) return
   if (loginCaptchaRequired.value && !turnstileToken.value) {
@@ -230,20 +233,20 @@ async function handleSubmit(): Promise<void> {
           account: form.account.trim(),
           code: form.twoFactorCode,
           turnstileToken: loginCaptchaRequired.value ? turnstileToken.value : undefined,
-          rememberMe: form.rememberMe,
+          rememberMe: desktopSession ? undefined : form.rememberMe,
         })
       : loginMode.value === 'email'
         ? await userStore.loginEmailCode({
             account: form.account.trim(),
             code: form.emailCode,
             turnstileToken: loginCaptchaRequired.value ? turnstileToken.value : undefined,
-            rememberMe: form.rememberMe,
+            rememberMe: desktopSession ? undefined : form.rememberMe,
           })
         : await userStore.login({
             account: form.account.trim(),
             password: form.password,
             turnstileToken: loginCaptchaRequired.value ? turnstileToken.value : undefined,
-            rememberMe: form.rememberMe,
+            rememberMe: desktopSession ? undefined : form.rememberMe,
           })
     toast.success(`欢迎回来，${user.nickname || user.username}`)
     await router.replace(resolveRedirect())
@@ -272,11 +275,18 @@ async function handleSubmit(): Promise<void> {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form @submit.prevent="handleSubmit">
+        <div v-if="userStore.restoreFailed" class="mb-4 space-y-2 text-sm text-muted-foreground">
+          <p>暂时无法恢复登录，请检查网络或解锁系统密钥环。</p>
+          <Button class="w-full" variant="outline" :disabled="userStore.loading" @click="retrySession">
+            {{ userStore.loading ? '正在恢复登录…' : '重试自动登录' }}
+          </Button>
+        </div>
+        <form v-if="!userStore.restoreFailed || !userStore.loading" @submit.prevent="handleSubmit">
           <FieldGroup class="gap-2">
             <Field v-if="loginStep === 1 && oauthProviders.length">
               <div class="grid gap-2">
                 <Button v-for="provider in oauthProviders" :key="provider.code" variant="outline" type="button" class="cursor-pointer" @click="startOAuth(provider)">
+                  <component :is="oauthIcon(provider.code)" class="size-4 shrink-0" aria-hidden="true" />
                   使用 {{ provider.name }} 登录
                 </Button>
               </div>
@@ -333,15 +343,26 @@ async function handleSubmit(): Promise<void> {
                   密码
                 </FieldLabel>
 
-                <TooltipProvider class="ml-auto">
+                <router-link
+                  v-if="siteStore.passwordResetEnabled"
+                  :to="{ path: '/sign/forgot-password', query: { account: form.account.trim() } }"
+                  class="ml-auto text-sm underline-offset-4 hover:underline"
+                >
+                  忘记了您的密码?
+                </router-link>
+                <TooltipProvider v-else class="ml-auto">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <a href="#" class="text-sm underline-offset-4 hover:underline" @click.prevent="toast.info('请联系管理员重置密码')">
+                      <a
+                        href="#"
+                        class="text-sm underline-offset-4 hover:underline"
+                        @click.prevent
+                      >
                         忘记了您的密码?
                       </a>
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>您的组织禁用了该功能，请联系管理员</p>
+                      <p>管理员禁用了该功能，请联系管理员重置密码</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -375,7 +396,7 @@ async function handleSubmit(): Promise<void> {
               <FieldDescription>验证码将发送到该账户绑定的邮箱。首次点击后 60 秒内不可重复发送。</FieldDescription>
             </Field>
 
-            <Field v-if="loginStep === 2" orientation="horizontal" class="items-center">
+            <Field v-if="loginStep === 2 && !desktopSession" orientation="horizontal" class="items-center">
               <Checkbox id="remember-me" v-model="form.rememberMe" />
               <FieldLabel for="remember-me" class="font-normal">
                 30 天内记住我

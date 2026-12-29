@@ -33,6 +33,7 @@ public class LoginUser implements Serializable {
      * JWT id of the current access token, needed to revoke the session.
      */
     private String jti;
+    private String sessionId;
 
     @Builder.Default
     private List<String> roles = new ArrayList<>();

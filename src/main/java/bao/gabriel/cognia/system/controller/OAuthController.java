@@ -6,6 +6,7 @@ import bao.gabriel.cognia.system.dto.oauth.OAuthLinkRequest;
 import bao.gabriel.cognia.system.dto.oauth.OAuthRegistrationRequest;
 import bao.gabriel.cognia.system.dto.oauth.PublicOAuthProvider;
 import bao.gabriel.cognia.system.service.OAuthService;
+import bao.gabriel.cognia.system.service.PluginCallbackService;
 import lombok.RequiredArgsConstructor;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,15 @@ import java.util.List;
 public class OAuthController {
 
     private final OAuthService oauthService;
+
+    private final PluginCallbackService pluginCallbacks;
+
+    public record PluginReturn(String state) {}
+
+    @PostMapping("/plugin-return")
+    public ApiResponse<Integer> pluginReturn(@RequestBody PluginReturn request) {
+        return ApiResponse.success(pluginCallbacks.port(request.state()));
+    }
 
     @GetMapping("/providers")
     public ApiResponse<List<PublicOAuthProvider>> providers() {

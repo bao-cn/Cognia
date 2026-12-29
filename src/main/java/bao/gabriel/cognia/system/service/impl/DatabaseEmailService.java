@@ -6,6 +6,7 @@ import bao.gabriel.cognia.system.dto.settings.SmtpConfig;
 import bao.gabriel.cognia.system.service.EmailHtmlRenderer;
 import bao.gabriel.cognia.system.service.EmailService;
 import bao.gabriel.cognia.system.service.MailTemplateService;
+import bao.gabriel.cognia.system.service.MailLogoService;
 import bao.gabriel.cognia.system.service.RenderedMail;
 import bao.gabriel.cognia.system.service.SiteSettingService;
 import lombok.RequiredArgsConstructor;
@@ -60,7 +61,7 @@ public class DatabaseEmailService implements EmailService {
                 "expiresAt", settingService.formatDateTime(LocalDateTime.now().plusMinutes(ttlMinutes)),
                 "year", String.valueOf(LocalDate.now().getYear())
         ));
-        send(config, email, mail.subject(), mail.content());
+        send(config, email, mail);
     }
 
     @Override
@@ -77,7 +78,33 @@ public class DatabaseEmailService implements EmailService {
                 "expiresAt", settingService.formatDateTime(LocalDateTime.now().plusMinutes(ttlMinutes)),
                 "year", String.valueOf(LocalDate.now().getYear())
         ));
-        send(config, email, mail.subject(), mail.content());
+        send(config, email, mail);
+    }
+
+    @Override
+    public void sendPasswordResetCode(String email, String code, long ttlMinutes) {
+        SmtpConfig config = settingService.getSmtpConfig();
+        if (!config.usable()) {
+            log.warn("""
+
+                    ==================== DEV MAIL (SMTP disabled) ====================
+                    To      : {}
+                    Subject : {} 密码重置验证码
+                    Code    : {}
+                    Expires : {} minutes
+                    ==================================================================
+                    """, email, siteName(), code, ttlMinutes);
+            return;
+        }
+        RenderedMail mail = mailTemplateService.render(MailTemplateService.PASSWORD_RESET, Map.of(
+                "siteName", siteName(),
+                "email", email,
+                "code", code,
+                "ttlMinutes", String.valueOf(ttlMinutes),
+                "expiresAt", settingService.formatDateTime(LocalDateTime.now().plusMinutes(ttlMinutes)),
+                "year", String.valueOf(LocalDate.now().getYear())
+        ));
+        send(config, email, mail);
     }
 
     @Override
@@ -105,7 +132,7 @@ public class DatabaseEmailService implements EmailService {
                 <p style="margin:0 0 16px;">验证码 %d 分钟内有效。如非本人操作，请忽略本邮件。</p>
                 <p style="margin:0;">—— %s 团队</p>
                 """.formatted(site, safeEmail, code, ttlMinutes, site);
-        send(config, email, "【" + siteName() + "】邮箱变更验证码", content);
+        send(config, email, new RenderedMail("【" + siteName() + "】邮箱变更验证码", content));
     }
 
     @Override
@@ -120,21 +147,30 @@ public class DatabaseEmailService implements EmailService {
                 "sentAt", settingService.formatDateTime(LocalDateTime.now()),
                 "year", String.valueOf(LocalDate.now().getYear())
         ));
-        send(config, recipient, mail.subject(), mail.content());
+        send(config, recipient, mail);
     }
 
     @Override
     public void sendAlert(String recipient, String subject, String message) {
         SmtpConfig config = settingService.getSmtpConfig();
         if (!config.usable()) {
-            log.warn("Ingestion alert (SMTP disabled): {} - {}", subject, message);
-            return;
+            throw new IllegalStateException("SMTP 未配置或未启用，运维告警未发送");
         }
         String site = HtmlUtils.htmlEscape(siteName());
         String html = "<h1 style=\"margin:0 0 16px;font-size:20px;\">" + HtmlUtils.htmlEscape(subject)
                 + "</h1><pre style=\"white-space:pre-wrap;font-family:inherit;\">"
                 + HtmlUtils.htmlEscape(message) + "</pre><p>—— " + site + " 运维告警</p>";
-        send(config, recipient, "【" + siteName() + "】" + subject, html);
+        send(config, recipient, new RenderedMail("【" + siteName() + "】" + subject, html));
+    }
+
+    @Override
+    public void sendTeamNotification(String recipient, String teamName, String subject, String content) {
+        SmtpConfig config = settingService.getSmtpConfig();
+        if (!config.usable()) return;
+        RenderedMail mail = mailTemplateService.render(MailTemplateService.TEAM_JOIN_REQUEST, Map.of(
+                "siteName",siteName(), "teamName",teamName, "subject",subject, "content",content,
+                "year",String.valueOf(LocalDate.now().getYear())));
+        send(config, recipient, mail);
     }
 
     @Override
@@ -154,7 +190,7 @@ public class DatabaseEmailService implements EmailService {
                 "comment", comment == null ? "" : comment,
                 "year", String.valueOf(LocalDate.now().getYear())
         ));
-        send(config, recipient, mail.subject(), mail.content());
+        send(config, recipient, mail);
     }
 
     @Override
@@ -168,7 +204,7 @@ public class DatabaseEmailService implements EmailService {
                 "siteName", siteName(), "channelName", channelName,
                 "subject", subject, "message", message,
                 "year", String.valueOf(LocalDate.now().getYear())));
-        send(config, recipient, mail.subject(), mail.content());
+        send(config, recipient, mail);
     }
 
     @Override
@@ -182,7 +218,7 @@ public class DatabaseEmailService implements EmailService {
                 "siteName", siteName(), "channelName", channelName,
                 "subject", subject, "content", content,
                 "year", String.valueOf(LocalDate.now().getYear())));
-        send(config, recipient, mail.subject(), mail.content());
+        send(config, recipient, mail);
     }
 
     private String siteName() {
@@ -190,7 +226,7 @@ public class DatabaseEmailService implements EmailService {
         return name == null || name.isBlank() ? "Cognia" : name;
     }
 
-    private void send(SmtpConfig config, String to, String subject, String htmlFragment) {
+    private void send(SmtpConfig config, String to, RenderedMail mail) {
         JavaMailSenderImpl sender = new JavaMailSenderImpl();
         sender.setHost(config.host());
         sender.setPort(config.port());
@@ -218,21 +254,27 @@ public class DatabaseEmailService implements EmailService {
                     : config.username();
         }
 
-        String html = emailHtmlRenderer.wrap(siteName(), subject, htmlFragment);
-        String text = emailHtmlRenderer.plainText(siteName(), htmlFragment);
-
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             helper.setFrom(from);
             helper.setTo(to);
-            helper.setSubject(subject);
-            helper.setText(text, html);
+            setContent(helper, mail);
             sender.send(message);
             log.info("HTML mail sent to {} via {}", to, config.host());
         } catch (MailException | MessagingException ex) {
             log.error("Failed to send mail to {} via {}", to, config.host(), ex);
             throw new BusinessException(ResultCode.INTERNAL_ERROR, "邮件发送失败，请检查 SMTP 配置");
+        }
+    }
+
+    void setContent(MimeMessageHelper helper, RenderedMail mail) throws MessagingException {
+        String site = siteName();
+        helper.setSubject(mail.subject());
+        helper.setText(emailHtmlRenderer.plainText(site, mail.content()),
+                emailHtmlRenderer.wrap(site, mail.subject(), mail.content()));
+        if (mail.inlineLogo() != null) {
+            helper.addInline(MailLogoService.CONTENT_ID, mail.inlineLogo().resource(), mail.inlineLogo().mimeType());
         }
     }
 }

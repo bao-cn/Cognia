@@ -20,13 +20,12 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const error = ref('')
+const pluginReturn = typeof route.query.state === 'string' && route.query.state.startsWith('mcp-')
 const linkRequest = ref<OAuthCallbackResult | null>(null)
 const linking = ref(false)
 
-function finishLogin(login: LoginResult, message: string) {
-  userStore.applyTokens(login.accessToken, login.refreshToken)
-  userStore.setProfile(login.user)
-  userStore.initialized = true
+async function finishLogin(login: LoginResult, message: string) {
+  await userStore.finishLogin(login)
   toast.success(message)
   void router.replace('/chat')
 }
@@ -35,6 +34,22 @@ onMounted(async () => {
   const provider = typeof route.query.provider === 'string' ? route.query.provider : ''
   const code = typeof route.query.code === 'string' ? route.query.code : ''
   const state = typeof route.query.state === 'string' ? route.query.state : ''
+  if (pluginReturn) {
+    // Never feed a plugin authorization code into login or account linking.
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+    try {
+      const port = await oauthApi.pluginPort(state)
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error()
+      const target = new URL('http://127.0.0.1:' + port + '/')
+      target.searchParams.set('state', state)
+      if (code && !route.query.error) target.searchParams.set('code', code)
+      else target.searchParams.set('error', 'access_denied')
+      window.location.replace(target.href)
+    } catch {
+      error.value = '插件授权已失效，请返回 Cognia 客户端重新连接'
+    }
+    return
+  }
   if (!provider || !code || !state) {
     error.value = '登录回调参数不完整'
     return
@@ -60,7 +75,7 @@ onMounted(async () => {
       linkRequest.value = result
       return
     }
-    if (result.login) finishLogin(result.login, '登录成功')
+    if (result.login) await finishLogin(result.login, '登录成功')
     else error.value = '第三方登录失败'
   } catch (e) {
     error.value = e instanceof Error ? e.message : '第三方登录失败'
@@ -74,7 +89,7 @@ async function confirmLink() {
     const result = await oauthApi.link(linkRequest.value.linkToken)
     if (!result.login) throw new Error('关联失败，请重试')
     linkRequest.value = null
-    finishLogin(result.login, '账户已关联并登录')
+    await finishLogin(result.login, '账户已关联并登录')
   } catch (e) {
     toast.error(e instanceof Error ? e.message : '关联失败，请重试')
   } finally {
@@ -93,11 +108,11 @@ function cancelLink() {
   <div class="flex min-h-svh items-center justify-center p-6 text-center">
     <div v-if="!error && !linkRequest" class="flex flex-col items-center gap-3">
       <Spinner class="size-6" />
-      <p class="text-sm text-muted-foreground">正在完成登录…</p>
+      <p class="text-sm text-muted-foreground">{{ pluginReturn ? '正在返回 Cognia 客户端…' : '正在完成登录…' }}</p>
     </div>
     <div v-else-if="error" class="flex flex-col items-center gap-3">
       <p class="text-sm text-destructive">{{ error }}</p>
-      <RouterLink to="/sign/sign-in" class="text-sm underline">返回登录</RouterLink>
+      <RouterLink v-if="!pluginReturn" to="/sign/sign-in" class="text-sm underline">返回登录</RouterLink>
     </div>
 
     <Dialog :open="Boolean(linkRequest)" @update:open="value => { if (!value) cancelLink() }">

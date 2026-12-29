@@ -8,6 +8,7 @@ import bao.gabriel.cognia.system.entity.MailTemplate;
 import bao.gabriel.cognia.system.mapper.MailTemplateMapper;
 import bao.gabriel.cognia.system.service.EmailHtmlRenderer;
 import bao.gabriel.cognia.system.service.MailTemplateService;
+import bao.gabriel.cognia.system.service.MailLogoService;
 import bao.gabriel.cognia.system.service.RenderedMail;
 import bao.gabriel.cognia.system.service.SiteSettingService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -74,6 +75,21 @@ public class MailTemplateServiceImpl implements MailTemplateService {
                     List.of("siteName", "email", "code", "ttlMinutes", "expiresAt", "year")
             ),
             new TemplateDefault(
+                    PASSWORD_RESET,
+                    "密码重置验证码邮件",
+                    "用户自助重置密码时发送的邮箱验证码（HTML）",
+                    "【{{siteName}}】密码重置验证码",
+                    """
+                    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.35;color:#111827;">重置您的密码</h1>
+                    <p style="margin:0 0 16px;">您好！</p>
+                    <p style="margin:0 0 16px;">您正在重置 {{siteName}} 账户密码，本次验证码为：</p>
+                    <div style="margin:24px 0;padding:16px 20px;background-color:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;text-align:center;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:28px;font-weight:700;letter-spacing:8px;color:#111827;">{{code}}</div>
+                    <p style="margin:0 0 16px;">验证码 {{ttlMinutes}} 分钟内有效（{{expiresAt}} 前）。如非本人操作，请忽略本邮件，您的密码不会被修改。</p>
+                    <p style="margin:0;">—— {{siteName}} 团队</p>
+                    """,
+                    List.of("siteName", "email", "code", "ttlMinutes", "expiresAt", "year")
+            ),
+            new TemplateDefault(
                     SMTP_TEST,
                     "SMTP 测试邮件",
                     "控制台发送测试邮件时使用的模板（HTML）",
@@ -122,13 +138,25 @@ public class MailTemplateServiceImpl implements MailTemplateService {
                     List.of("siteName", "channelName", "subject", "content", "year")
             ),
             new TemplateDefault(
+                    TEAM_JOIN_REQUEST,
+                    "团队加入申请",
+                    "新申请通知团队所有者，审核结果通知申请人",
+                    "【{{teamName}}】{{subject}}",
+                    """
+                    <h1 style="margin:0 0 16px;font-size:22px;">{{subject}}</h1>
+                    <p style="margin:0 0 16px;white-space:pre-wrap;">{{content}}</p>
+                    <p>—— {{siteName}}</p>
+                    """,
+                    List.of("siteName", "teamName", "subject", "content", "year")
+            ),
+            new TemplateDefault(
                     ISSUE_NOTIFICATION,
-                    "工单通知",
-                    "工单评论、回复、@提及和指派通知（发送给工单相关用户）",
-                    "【{{siteName}}】{{channelName}}工单 #{{issueNumber}}：{{issueTitle}}",
+                    "议题通知",
+                    "议题评论、回复、@提及和指派通知（发送给议题相关用户）",
+                    "【{{siteName}}】{{channelName}}议题 #{{issueNumber}}：{{issueTitle}}",
                     """
                     <h1 style="margin:0 0 16px;font-size:22px;line-height:1.35;color:#111827;">{{issueTitle}}</h1>
-                    <p style="margin:0 0 12px;color:#6b7280;font-size:13px;">频道「{{channelName}}」 · 工单 #{{issueNumber}}</p>
+                    <p style="margin:0 0 12px;color:#6b7280;font-size:13px;">频道「{{channelName}}」 · 议题 #{{issueNumber}}</p>
                     <p style="margin:0 0 16px;">{{reason}}</p>
                     <p style="margin:0 0 8px;color:#6b7280;font-size:13px;">{{actorName}} 的评论</p>
                     <blockquote style="margin:0 0 16px;padding:12px 16px;border-left:3px solid #e5e7eb;background:#f9fafb;white-space:pre-wrap;">{{comment}}</blockquote>
@@ -145,6 +173,8 @@ public class MailTemplateServiceImpl implements MailTemplateService {
     private final MailTemplateMapper templateMapper;
     private final SiteSettingService settingService;
     private final EmailHtmlRenderer emailHtmlRenderer;
+    private final MailLogoService logos;
+    private static final Pattern SITE_LOGO = Pattern.compile("\\{\\{\\s*siteLogo\\s*}}");
 
     @Override
     public List<MailTemplateResponse> listTemplates() {
@@ -201,7 +231,12 @@ public class MailTemplateServiceImpl implements MailTemplateService {
             throw BusinessException.notFound("邮件模板不存在");
         }
         validateRequest(defaultTemplate, request);
-        RenderedMail rendered = RenderedMail.render(normalized, request.subject(), request.content(), sampleVariables());
+        var samples = sampleVariables();
+        if (TEAM_JOIN_REQUEST.equals(normalized)) {
+            samples.put("subject","新的团队加入申请");
+            samples.put("content","小林申请加入「产品设计组」。请前往团队设置的成员管理中审核。");
+        }
+        RenderedMail rendered = renderTemplate(normalized, request.subject(), request.content(), samples, true);
         String html = emailHtmlRenderer.wrap(siteName(), rendered.subject(), rendered.content());
         return new MailTemplatePreviewResponse(rendered.subject(), html,
                 emailHtmlRenderer.plainText(siteName(), rendered.content()));
@@ -219,12 +254,30 @@ public class MailTemplateServiceImpl implements MailTemplateService {
                 ? template.getSubject() : defaultTemplate.subject();
         String content = StringUtils.hasText(template.getContent())
                 ? template.getContent() : defaultTemplate.content();
-        return RenderedMail.render(normalized, subject, content, variables);
+        return renderTemplate(normalized, subject, content, variables, false);
+    }
+
+    private RenderedMail renderTemplate(String code, String subject, String content,
+                                        Map<String, String> variables, boolean preview) {
+        if (!SITE_LOGO.matcher(content).find()) {
+            return RenderedMail.render(code, subject, content, variables);
+        }
+        var logo = logos.resolve(settingService.getSetting());
+        var values = new LinkedHashMap<>(variables);
+        values.put("siteLogo", logo.source(preview));
+        // A bare token in text inserts an image. Inside a tag the token is its escaped source.
+        String body = SITE_LOGO.matcher(content).replaceAll(match -> {
+            int position = match.start();
+            if (content.lastIndexOf('<', position) > content.lastIndexOf('>', position)) return "{{siteLogo}}";
+            return "<img src=\"{{siteLogo}}\" alt=\"{{siteName}}\" width=\"48\" style=\"display:block;height:auto\">";
+        });
+        RenderedMail rendered = RenderedMail.render(code, subject, body, values);
+        return new RenderedMail(rendered.subject(), rendered.content(), preview ? null : logo.image());
     }
 
     private Map<String, String> sampleVariables() {
         LocalDateTime now = LocalDateTime.now();
-        return Map.of(
+        var example = new LinkedHashMap<>(Map.of(
                 "siteName", siteName(),
                 "email", "user@example.com",
                 "code", "123456",
@@ -233,7 +286,18 @@ public class MailTemplateServiceImpl implements MailTemplateService {
                 "recipient", "user@example.com",
                 "sentAt", settingService.formatDateTime(now),
                 "year", String.valueOf(LocalDate.now().getYear())
-        );
+        ));
+        example.put("teamName","产品设计组");
+        example.put("channelName","产品手册");
+        example.put("subject","协作通知");
+        example.put("content","你有一条新的协作通知，请登录查看详情。");
+        example.put("message","文档处理任务需要检查，请查看任务详情。");
+        example.put("issueTitle","更新产品文档");
+        example.put("issueNumber","42");
+        example.put("actorName","小林");
+        example.put("reason","有人在议题中提到了你。");
+        example.put("comment","请帮忙确认最新版本。");
+        return example;
     }
 
     private String siteName() {
@@ -245,8 +309,12 @@ public class MailTemplateServiceImpl implements MailTemplateService {
         if (request.subject().contains("\r") || request.subject().contains("\n")) {
             throw BusinessException.badRequest("邮件主题不能包含换行");
         }
+        if (SITE_LOGO.matcher(request.subject()).find()) {
+            throw BusinessException.badRequest("站点 Logo 只能用于邮件正文");
+        }
         validatePlaceholders(defaultTemplate, request.subject() + "\n" + request.content());
-        if (!request.content().contains("<") || !request.content().contains(">")) {
+        if (!SITE_LOGO.matcher(request.content()).find()
+                && (!request.content().contains("<") || !request.content().contains(">"))) {
             throw BusinessException.badRequest("邮件正文必须是 HTML 片段");
         }
     }
@@ -316,5 +384,8 @@ public class MailTemplateServiceImpl implements MailTemplateService {
 
     private record TemplateDefault(String code, String name, String description,
                                    String subject, String content, List<String> placeholders) {
+        TemplateDefault {
+            placeholders = java.util.stream.Stream.concat(placeholders.stream(), java.util.stream.Stream.of("siteLogo")).toList();
+        }
     }
 }

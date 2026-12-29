@@ -11,9 +11,11 @@ public interface MailTemplateService {
 
     String REGISTER_CODE = "REGISTER_CODE";
     String LOGIN_CODE = "LOGIN_CODE";
+    String PASSWORD_RESET = "PASSWORD_RESET";
     String SMTP_TEST = "SMTP_TEST";
     String CHANNEL_ADMIN_ALERT = "CHANNEL_ADMIN_ALERT";
     String CHANNEL_NOTIFICATION = "CHANNEL_NOTIFICATION";
+    String TEAM_JOIN_REQUEST = "TEAM_JOIN_REQUEST";
     String ISSUE_NOTIFICATION = "ISSUE_NOTIFICATION";
 
     List<MailTemplateResponse> listTemplates();

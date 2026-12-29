@@ -146,7 +146,7 @@ async function deleteAccount() {
   error.value = ''
   try {
     await userApi.deleteMe({ password: form.oldPassword || undefined, twoFactorCode: form.code || undefined })
-    userStore.clearAuth()
+    await userStore.logout()
     toast.success('账户已注销')
     await router.replace('/sign')
   } catch (err: any) {

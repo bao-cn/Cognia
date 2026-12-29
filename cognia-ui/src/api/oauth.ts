@@ -54,7 +54,23 @@ export type UpdateOAuthProviderPayload = Partial<Omit<AdminOAuthProvider, 'id' |
   clearClientSecret?: boolean
 }
 
+export interface PluginOAuthSetting {
+  provider: 'github' | 'drive' | 'onedrive'
+  enabled: boolean
+  reuseLogin: boolean
+  clientId?: string
+  secretConfigured: boolean
+  scope?: string
+  defaultScope: string
+  tenant?: string
+  redirectUri?: string
+  ready: boolean
+}
 export const oauthApi = {
+  pluginPort: (state: string) => http.post<number>('/auth/oauth/plugin-return', { state }),
+  plugins: () => http.get<PluginOAuthSetting[]>('/admin/oauth/plugins'),
+  updatePlugin: (id: string, input: Pick<PluginOAuthSetting, 'enabled' | 'reuseLogin' | 'clientId' | 'tenant' | 'redirectUri' | 'scope'> &
+    {clientSecret?: string, clearSecret: boolean}) => http.put<PluginOAuthSetting>('/admin/oauth/plugins/' + id, input),
   providers(): Promise<PublicOAuthProvider[]> {
     return http.get<PublicOAuthProvider[]>('/auth/oauth/providers')
   },

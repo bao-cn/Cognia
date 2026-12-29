@@ -7,7 +7,11 @@ import java.util.Map;
 /**
  * Rendered subject/content ready to be sent.
  */
-public record RenderedMail(String subject, String content) {
+public record RenderedMail(String subject, String content, MailLogoService.InlineImage inlineLogo) {
+    public RenderedMail(String subject, String content) {
+        this(subject, content, null);
+    }
+
     public static RenderedMail render(String code, String subject, String content, Map<String, String> variables) {
         // A subject header must never contain CR/LF, including when a variable
         // value happens to contain one.

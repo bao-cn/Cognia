@@ -79,6 +79,8 @@ public class DataInitializer implements ApplicationRunner {
             new PermissionSeed("trace:write", "清理开发链路", "API", "/api/v1/admin/traces", "DELETE", 74),
             new PermissionSeed("feedback:read", "查看质量反馈", "API", "/api/v1/admin/feedback", "GET", 75),
             new PermissionSeed("feedback:update", "处理质量反馈", "API", "/api/v1/admin/feedback", "PUT", 76),
+            new PermissionSeed("skill:read", "查看技能管理", "API", "/api/v1/admin/skills", "GET", 77),
+            new PermissionSeed("skill:update", "启停技能", "API", "/api/v1/admin/skills/{id}/enabled", "PUT", 78),
             new PermissionSeed("chat:read", "查看对话历史", "API", "/api/v1/chat/conversations", "GET", 80),
             new PermissionSeed("chat:use", "使用对话与 LLM 聊天", "API", "/api/v1/chat/stream", "POST", 81),
             new PermissionSeed("team:create", "创建团队", "API", "/api/v1/teams", "POST", 82),

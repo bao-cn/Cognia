@@ -55,6 +55,7 @@ public class SiteSetting extends CreatedEntity {
     private Boolean loginCaptchaEnabled;
     private Boolean twoFactorEnabled;
     private Boolean emailCodeLoginEnabled;
+    private Boolean passwordResetEnabled;
     private Boolean registrationEmailWhitelistEnabled;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String registrationEmailWhitelist;
@@ -116,6 +117,10 @@ public class SiteSetting extends CreatedEntity {
 
     public boolean emailCodeLoginEnabled() {
         return Boolean.TRUE.equals(emailCodeLoginEnabled);
+    }
+
+    public boolean passwordResetEnabled() {
+        return !Boolean.FALSE.equals(passwordResetEnabled);
     }
 
     public boolean emailWhitelistEnabled() {

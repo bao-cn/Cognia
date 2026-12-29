@@ -1,6 +1,9 @@
 package bao.gabriel.cognia.system.service.impl;
 
 import bao.gabriel.cognia.common.util.IdGenerator;
+import bao.gabriel.cognia.common.util.WebUtils;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.security.LoginUser;
@@ -314,7 +317,10 @@ public class OAuthServiceImpl implements OAuthService {
         User fresh = userMapper.selectById(user.getId());
         if (fresh == null || !fresh.isEnabled()) throw BusinessException.badRequest("账户不可用");
         LoginUser loginUser = userService.buildLoginUser(fresh);
-        var tokens = tokenService.issue(loginUser, true, null, "oauth:" + provider.getCode());
+        var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs
+                ? attrs.getRequest() : null;
+        var tokens = tokenService.issue(loginUser, true, WebUtils.getClientIp(request),
+                request == null ? "oauth:" + provider.getCode() : WebUtils.getUserAgent(request));
         return new LoginResponse(tokens.accessToken(), tokens.refreshToken(), tokens.tokenType(),
                 tokens.expiresIn(), tokens.refreshExpiresIn(), userService.getProfile(fresh.getId()));
     }

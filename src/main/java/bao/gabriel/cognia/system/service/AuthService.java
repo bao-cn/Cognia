@@ -14,6 +14,9 @@ import bao.gabriel.cognia.system.dto.auth.LoginCodeSendRequest;
 import bao.gabriel.cognia.system.dto.auth.LoginEmailCodeRequest;
 import bao.gabriel.cognia.system.dto.auth.LoginTwoFactorRequest;
 import bao.gabriel.cognia.system.dto.auth.LoginResponse;
+import bao.gabriel.cognia.system.dto.auth.LoginDevice;
+import bao.gabriel.cognia.system.dto.auth.PasswordResetCodeRequest;
+import bao.gabriel.cognia.system.dto.auth.PasswordResetRequest;
 import bao.gabriel.cognia.system.dto.auth.RegisterRequest;
 import bao.gabriel.cognia.system.dto.auth.SendCodeRequest;
 import bao.gabriel.cognia.system.dto.auth.SendCodeResponse;
@@ -29,6 +32,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -117,6 +121,16 @@ public class AuthService {
             throw new BusinessException(ResultCode.FORBIDDEN, "账户已被禁用，请联系管理员");
         }
         return completeLogin(user, Boolean.TRUE.equals(request.rememberMe()), clientIp, userAgent);
+    }
+
+    public SendCodeResponse sendPasswordResetCode(PasswordResetCodeRequest request, String clientIp) {
+        return verificationCodeService.sendPasswordResetCode(request.account(), clientIp, request.turnstileToken());
+    }
+
+    public void resetPassword(PasswordResetRequest request) {
+        User user = verificationCodeService.verifyPasswordResetCode(request.account(), request.code());
+        userService.setPassword(user.getId(), request.newPassword());
+        log.info("Password reset via email code for user {}", user.getId());
     }
 
     public UserResponse register(RegisterRequest request) {
@@ -225,17 +239,47 @@ public class AuthService {
     }
 
     public LoginResponse refresh(String refreshToken, String clientIp, String userAgent) {
-        Long userId = tokenService.consumeRefreshToken(refreshToken);
+        var previous = tokenService.refreshSession(refreshToken);
+        Long userId = previous.userId();
         User user = userService.requireUser(userId);
         if (!user.isEnabled()) {
             throw new BusinessException(ResultCode.ACCOUNT_DISABLED);
         }
 
         LoginUser loginUser = userService.buildLoginUser(user);
-        TokenPair tokens = tokenService.issue(loginUser, false, clientIp, userAgent);
+        TokenPair tokens = tokenService.rotate(loginUser, previous, clientIp, userAgent);
         UserResponse profile = userService.getProfile(user.getId());
         return new LoginResponse(tokens.accessToken(), tokens.refreshToken(), tokens.tokenType(),
                 tokens.expiresIn(), tokens.refreshExpiresIn(), profile);
+    }
+
+    public String enrollDesktop(String refreshToken) {
+        return tokenService.enrollDesktop(SecurityUtils.getLoginUser(), refreshToken);
+    }
+
+    public LoginResponse restoreDesktop(String token, String ip, String userAgent) {
+        Long userId = tokenService.desktopOwner(token);
+        User user = userService.requireUser(userId);
+        if (!user.isEnabled()) throw new BusinessException(ResultCode.ACCOUNT_DISABLED);
+        TokenPair access = tokenService.desktopAccess(userService.buildLoginUser(user), token, ip, userAgent);
+        return new LoginResponse(access.accessToken(), "", access.tokenType(), access.expiresIn(), 0,
+                userService.getProfile(userId));
+    }
+
+    public void forgetDesktop(String token) {
+        tokenService.forgetDesktop(token);
+    }
+
+    public List<LoginDevice> devices() {
+        return tokenService.devices(SecurityUtils.getLoginUser());
+    }
+
+    public void revokeDevice(String id) {
+        tokenService.revokeDevice(SecurityUtils.getLoginUser(), id);
+    }
+
+    public void revokeOthers() {
+        tokenService.revokeOthers(SecurityUtils.getLoginUser());
     }
 
     public void logout() {

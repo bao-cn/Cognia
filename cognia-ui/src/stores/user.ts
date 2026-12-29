@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import { authApi } from '@/api'
 import type { LoginPayload, LoginResult, RegisterPayload, SendCodeResult, UserProfile } from '@/types/api'
-import { clearTokens, getAccessToken, getRefreshToken, setTokens } from '@/utils/token'
+import { toast } from 'vue-sonner'
+import { scheduleRenewal } from '@/api/http'
+import { desktopSession, takeLegacySession, clearTokens, getAccessToken, getRefreshToken, setTokens } from '@/utils/token'
 
 interface UserState {
   accessToken: string | null
   refreshToken: string | null
   profile: UserProfile | null
+  restoreFailed: boolean
   initialized: boolean
   loading: boolean
 }
@@ -16,6 +19,7 @@ export const useUserStore = defineStore('user', {
     accessToken: getAccessToken(),
     refreshToken: getRefreshToken(),
     profile: null,
+    restoreFailed: false,
     initialized: false,
     loading: false,
   }),
@@ -32,10 +36,23 @@ export const useUserStore = defineStore('user', {
   },
 
   actions: {
-    applyTokens(accessToken: string, refreshToken: string) {
-      this.accessToken = accessToken
-      this.refreshToken = refreshToken
-      setTokens(accessToken, refreshToken)
+    async finishLogin(result: LoginResult) {
+      if (desktopSession) {
+        const state = await desktopSession.enroll(result.accessToken, result.refreshToken).catch(() => 'unavailable')
+        if (state !== 'saved') toast.warning('无法安全保存登录凭据，本次关闭客户端后需重新登录')
+        if (state !== 'unavailable') result = { ...result, refreshToken: '' }
+      }
+      this.applyTokens(result)
+      this.initialized = true
+    },
+
+    applyTokens(result: LoginResult) {
+      this.restoreFailed = false
+      setTokens(result.accessToken, result.refreshToken)
+      this.accessToken = result.accessToken
+      this.refreshToken = result.refreshToken || null
+      if (result.user) this.setProfile(result.user)
+      scheduleRenewal(result.expiresIn)
     },
 
     setProfile(profile: UserProfile | null) {
@@ -55,9 +72,7 @@ export const useUserStore = defineStore('user', {
       this.loading = true
       try {
         const result: LoginResult = await authApi.login(payload)
-        this.applyTokens(result.accessToken, result.refreshToken)
-        this.setProfile(result.user)
-        this.initialized = true
+        await this.finishLogin(result)
         return result.user
       } finally {
         this.loading = false
@@ -68,9 +83,7 @@ export const useUserStore = defineStore('user', {
       this.loading = true
       try {
         const result: LoginResult = await authApi.loginTwoFactor(payload)
-        this.applyTokens(result.accessToken, result.refreshToken)
-        this.setProfile(result.user)
-        this.initialized = true
+        await this.finishLogin(result)
         return result.user
       } finally {
         this.loading = false
@@ -81,9 +94,7 @@ export const useUserStore = defineStore('user', {
       this.loading = true
       try {
         const result: LoginResult = await authApi.loginEmailCode(payload)
-        this.applyTokens(result.accessToken, result.refreshToken)
-        this.setProfile(result.user)
-        this.initialized = true
+        await this.finishLogin(result)
         return result.user
       } finally {
         this.loading = false
@@ -104,40 +115,58 @@ export const useUserStore = defineStore('user', {
       return profile
     },
 
-    /**
-     * Restores the session on a hard refresh. The axios layer transparently
-     * refreshes an expired access token.
-     */
     async restoreSession(): Promise<void> {
-      if (this.initialized) return
+      if (this.initialized && !this.restoreFailed) return
+      this.loading = true
       try {
-        if (!this.accessToken && this.refreshToken) {
-          const result = await authApi.refresh(this.refreshToken)
-          this.applyTokens(result.accessToken, result.refreshToken)
-          this.setProfile(result.user)
+        if (desktopSession) {
+          const legacy = takeLegacySession()
+          const result = await desktopSession.restore()
+          if (result) this.applyTokens(result)
+          else if (legacy.refreshToken) {
+            await this.finishLogin(await authApi.refresh(legacy.refreshToken))
+          } else if (legacy.accessToken) {
+            this.accessToken = legacy.accessToken
+            setTokens(this.accessToken, '')
+            await this.fetchProfile()
+          }
+        } else if (!this.accessToken && this.refreshToken) {
+          this.applyTokens(await authApi.refresh(this.refreshToken))
         } else if (this.accessToken) {
           await this.fetchProfile()
         }
-      } catch {
+        this.restoreFailed = false
+      } catch (error) {
         this.clearAuth()
+        this.restoreFailed = !!desktopSession && (error as { status?: number }).status !== 401
       } finally {
         this.initialized = true
+        this.loading = false
       }
     },
 
     async logout(): Promise<void> {
+      if (desktopSession) {
+        const access = this.accessToken
+        const device = !this.refreshToken
+        this.clearAuth()
+        await desktopSession.forget().catch(() => toast.error('无法移除本机凭据，请检查应用存储权限'))
+        if (device || !access) return
+        await authApi.logout(access).catch(() => {})
+        return
+      }
       try {
-        if (this.accessToken) {
-          await authApi.logout()
-        }
+        if (this.accessToken) await authApi.logout()
       } catch {
-        // The local session must be cleared even if the server call fails.
+        // Clear the local session even if the server is unavailable.
       } finally {
         this.clearAuth()
       }
     },
 
     clearAuth(): void {
+      scheduleRenewal(0)
+      this.restoreFailed = false
       this.accessToken = null
       this.refreshToken = null
       this.profile = null

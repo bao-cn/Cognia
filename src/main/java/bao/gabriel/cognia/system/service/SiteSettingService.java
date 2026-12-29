@@ -41,6 +41,8 @@ public interface SiteSettingService {
 
     boolean isEmailCodeLoginEnabled();
 
+    boolean isPasswordResetEnabled();
+
     boolean isTurnstileConfigured();
 
     boolean isRegistrationEmailAllowed(String email);

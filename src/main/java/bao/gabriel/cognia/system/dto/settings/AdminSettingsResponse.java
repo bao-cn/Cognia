@@ -21,6 +21,7 @@ public record AdminSettingsResponse(
         boolean loginCaptchaEnabled,
         boolean twoFactorEnabled,
         boolean emailCodeLoginEnabled,
+        boolean passwordResetEnabled,
         boolean registrationEmailWhitelistEnabled,
         List<String> registrationEmailWhitelist,
         boolean appleLoginEnabled,

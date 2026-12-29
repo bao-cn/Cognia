@@ -1,3 +1,4 @@
+import { resourceUrl } from '@/lib/api-base'
 import { defineStore } from 'pinia'
 import { settingsApi } from '@/api'
 import type { LanguageCode, PublicSiteSettings } from '@/types/api'
@@ -20,6 +21,7 @@ const DEFAULT_SETTINGS: PublicSiteSettings = {
   loginCaptchaEnabled: false,
   twoFactorEnabled: false,
   emailCodeLoginEnabled: false,
+  passwordResetEnabled: false,
   turnstileConfigured: false,
   turnstileSiteKey: '',
   turnstileRegion: 'global',
@@ -38,7 +40,7 @@ export const useSiteStore = defineStore('site', {
 
   getters: {
     siteName: state => state.config.siteName || 'Cognia',
-    logo: state => state.config.logoUrl || '/logo.png',
+    logo: state => resourceUrl(state.config.logoUrl || '/logo.png'),
     description: state => state.config.siteDescription || '',
     keywords: state => state.config.keywords ?? [],
     routeSuffix: state => state.config.routeSuffix ?? config.TITLE_SUFFIX,
@@ -52,6 +54,7 @@ export const useSiteStore = defineStore('site', {
     loginCaptchaEnabled: state => Boolean(state.config.loginCaptchaEnabled),
     twoFactorEnabled: state => Boolean(state.config.twoFactorEnabled),
     emailCodeLoginEnabled: state => Boolean(state.config.emailCodeLoginEnabled),
+    passwordResetEnabled: state => Boolean(state.config.passwordResetEnabled),
     turnstileConfigured: state => Boolean(state.config.turnstileConfigured),
     turnstileSiteKey: state => state.config.turnstileSiteKey ?? '',
     turnstileRegion: state => state.config.turnstileRegion ?? 'global',

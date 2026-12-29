@@ -100,6 +100,10 @@ public class AuditInterceptor implements HandlerInterceptor {
     }
 
     private String readPayload(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        if (path.startsWith("/api/v1/admin/oauth/") || path.startsWith("/api/v1/skills") || path.startsWith("/api/v1/chat/tools")
+                || path.equals("/api/v1/chat/stream") || path.equals("/api/v1/chat/turns")
+                || (path.startsWith("/api/v1/chat/conversations/") && path.endsWith("/interrupt"))) return null;
         if (!(request instanceof ContentCachingRequestWrapper wrapper)) {
             return null;
         }
