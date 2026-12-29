@@ -2,6 +2,7 @@ node_modules
 dist
 dist-electron
 release
+.office-runtime
 .vite
 *.log
 .env

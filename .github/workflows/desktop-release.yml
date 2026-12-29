@@ -13,6 +13,10 @@ concurrency:
   group: desktop-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    working-directory: cognia-ui
+
 jobs:
   package:
     name: ${{ matrix.platform }}-${{ matrix.arch }}
@@ -30,17 +34,19 @@ jobs:
           - os: windows-latest
             platform: win
             arch: x64
-          - os: windows-latest
+          - os: windows-11-arm
             platform: win
             arch: arm64
           - os: ubuntu-latest
             platform: linux
             arch: x64
-          - os: ubuntu-latest
+          - os: ubuntu-24.04-arm
             platform: linux
             arch: arm64
 
     env:
+      COGNIA_DESKTOP_API_URL: ${{ vars.COGNIA_DESKTOP_API_URL }}
+      COGNIA_TEST_BUNDLED_OFFICE: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
 
@@ -56,9 +62,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
+          cache-dependency-path: cognia-ui/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -66,6 +72,9 @@ jobs:
       - name: Install Linux packaging tools
         if: matrix.platform == 'linux'
         run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Test agent and permissions
+        run: node tests/agent.test.mjs
 
       - name: Build renderer, main and preload
         run: pnpm build:desktop
@@ -77,6 +86,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cognia-${{ matrix.platform }}-${{ matrix.arch }}
-          path: release/**/*
+          path: |
+            cognia-ui/release/*.AppImage
+            cognia-ui/release/*.deb
+            cognia-ui/release/*.rpm
+            cognia-ui/release/*.exe
+            cognia-ui/release/*.zip
+            cognia-ui/release/*.dmg
           if-no-files-found: error
           retention-days: 14

@@ -1,7 +1,9 @@
+import { cpSync, mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import electron from 'vite-plugin-electron'
 
 function s3ConsoleDevProxy() {
@@ -31,8 +33,17 @@ function s3ConsoleDevProxy() {
 
 export default defineConfig(({ command, mode }) => {
   const isDesktop = mode === 'desktop'
+  const env = loadEnv(mode, process.cwd(), ['VITE_', 'COGNIA_DESKTOP_'])
+  const api = (env.COGNIA_DESKTOP_API_URL || env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1')
+    .trim().replace(/\/+$/, '')
+  if (isDesktop) {
+    const url = new URL(api)
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
+      throw new Error('桌面 API 地址应为完整的 HTTP(S) 接口前缀，不能包含凭据、查询或锚点')
+  }
 
   return {
+    define: isDesktop ? { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(api) } : {},
     base: isDesktop && command === 'build' ? './' : '/',
     plugins: [
       vue(),
@@ -40,9 +51,22 @@ export default defineConfig(({ command, mode }) => {
       s3ConsoleDevProxy(),
       ...(isDesktop
         ? electron([
+            // The plugin's entry shortcut would merge its ESM default into
+            // lib.formats and write both formats to the same .cjs file.
             {
-              entry: 'electron/main.ts',
               vite: {
+                plugins: [{
+                  name: 'desktop-diagram-engines',
+                  writeBundle() {
+                    const fromMarkdown = createRequire(createRequire(import.meta.url).resolve('@stream-markdown/mermaid'))
+                    const dir = 'dist-electron/engines'
+                    mkdirSync(dir, { recursive:true })
+                    cpSync('electron/vendor/drawio', dir+'/drawio', {recursive:true})
+                    cpSync(fromMarkdown.resolve('mermaid/dist/mermaid.min.js'), dir+'/mermaid.min.js')
+                    cpSync(fromMarkdown.resolve('mermaid/LICENSE'), dir+'/mermaid.LICENSE')
+                  },
+                }],
+                define: { __COGNIA_DESKTOP_API__: JSON.stringify(api) },
                 build: {
                   outDir: 'dist-electron',
                   emptyOutDir: false,
@@ -51,7 +75,7 @@ export default defineConfig(({ command, mode }) => {
                     formats: ['cjs'],
                     fileName: () => 'main.cjs',
                   },
-                  rollupOptions: {
+                  rolldownOptions: {
                     external: ['electron'],
                     output: { format: 'cjs' },
                   },
@@ -59,7 +83,6 @@ export default defineConfig(({ command, mode }) => {
               },
             },
             {
-              entry: 'electron/preload.ts',
               onstart(args) {
                 args.reload()
               },
@@ -72,7 +95,7 @@ export default defineConfig(({ command, mode }) => {
                     formats: ['cjs'],
                     fileName: () => 'preload.cjs',
                   },
-                  rollupOptions: {
+                  rolldownOptions: {
                     external: ['electron'],
                     output: { format: 'cjs' },
                   },
@@ -89,6 +112,8 @@ export default defineConfig(({ command, mode }) => {
     },
     server: {
       port: 5173,
+      // Packaged Office runtimes contain thousands of files unrelated to HMR.
+      watch: { ignored: ['**/release/**', '**/.office-runtime/**', '**/dist-electron/**'] },
       proxy: {
         // The browser calls /api/v1/... on the Vite origin and Vite forwards it
         // to Spring Boot, so no CORS handling is needed during development.
