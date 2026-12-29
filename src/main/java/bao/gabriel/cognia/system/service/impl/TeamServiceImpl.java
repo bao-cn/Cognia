@@ -27,6 +27,7 @@ import bao.gabriel.cognia.system.mapper.UserMapper;
 import bao.gabriel.cognia.system.service.MinioStorageService;
 import bao.gabriel.cognia.system.service.SiteSettingService;
 import bao.gabriel.cognia.system.service.TeamService;
+import bao.gabriel.cognia.system.service.TeamJoinService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,6 +55,7 @@ public class TeamServiceImpl implements TeamService {
     private static final String DEFAULT_LOGO = "/logo.png";
 
     private final TeamMapper teamMapper;
+    private final TeamJoinService joins;
     private final TeamMemberMapper memberMapper;
     private final TeamChannelMapper channelMapper;
     private final TeamInvitationMapper invitationMapper;
@@ -184,11 +186,10 @@ public class TeamServiceImpl implements TeamService {
     @Override
     @Transactional
     public TeamInvitationResponse invite(Long userId, Long teamId, Long inviteeId) {
-        Team team = requireTeamById(String.valueOf(teamId));
-        requireOwner(team, userId);
         if (inviteeId == null || inviteeId.equals(userId)) {
             throw BusinessException.badRequest("不能邀请自己");
         }
+        Team team = joins.checkInvitation(teamId, inviteeId, userId);
         User invitee = userMapper.selectById(inviteeId);
         if (invitee == null || !invitee.isEnabled()) {
             throw BusinessException.notFound("用户不存在或已被禁用");
@@ -233,19 +234,7 @@ public class TeamServiceImpl implements TeamService {
             invitationMapper.updateById(invitation);
             return toDetail(team, userId);
         }
-        int joinLimit = settingService.getSetting().teamJoinLimit();
-        long joinedCount = memberMapper.selectCount(new LambdaQueryWrapper<TeamMember>()
-                .eq(TeamMember::getUserId, userId)
-                .ne(TeamMember::getRole, TeamMember.ROLE_OWNER));
-        if (joinedCount >= joinLimit) {
-            throw BusinessException.badRequest("最多只能加入 " + joinLimit + " 个团队");
-        }
-        TeamMember member = new TeamMember();
-        member.setTeamId(team.getId());
-        member.setUserId(userId);
-        member.setRole(normalizeDefaultRole(team.getDefaultMemberRole()));
-        member.setJoinedAt(LocalDateTime.now());
-        memberMapper.insert(member);
+        joins.admit(team, userId);
         invitation.setStatus(TeamInvitation.STATUS_ACCEPTED);
         invitation.setUpdateTime(LocalDateTime.now());
         invitationMapper.updateById(invitation);

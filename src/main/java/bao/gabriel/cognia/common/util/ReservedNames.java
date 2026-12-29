@@ -13,7 +13,7 @@ public final class ReservedNames {
             "login", "logout", "signin", "sign-in", "signup", "sign-up", "sign",
             "settings", "admin", "console", "notifications", "notification",
             "explore", "api", "about", "chat", "teams", "team", "users", "user",
-            "channel", "channels", "kb", "storage", "audit", "task", "tasks",
+            "channel", "channels", "skills", "kb", "storage", "audit", "task", "tasks",
             "download", "favorites", "favorite", "legal", "privacy", "terms",
             "avatar", "avatars", "static", "assets", "public", "system", "help",
             "docs", "doc", "new", "search", "profile", "profiles", "mail",
