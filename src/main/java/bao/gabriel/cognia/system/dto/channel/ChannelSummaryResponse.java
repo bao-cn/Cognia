@@ -19,6 +19,7 @@ public record ChannelSummaryResponse(
         String agentTags,
         String updateTime,
         boolean webSearchEnabled,
+        boolean issueEnabled,
         boolean featured,
         boolean subscribed,
         boolean archived

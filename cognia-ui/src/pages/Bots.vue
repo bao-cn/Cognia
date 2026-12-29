@@ -585,7 +585,7 @@ async function removeBinding(binding: BotUserBinding) {
                 <div class="p-3">
                   <Textarea v-model="form.systemPrompt" :rows="5" maxlength="8000"
                     class="text-xs leading-5"
-                    placeholder="留空使用「Prompt 配置 → 群机器人默认提示词」" />
+                    placeholder="留空使用「提示词配置 → 群机器人默认提示词」" />
                   <p class="mt-2 text-[10px] text-muted-foreground">
                     该提示词只对当前机器人实例生效，优先级高于后台默认提示词；检索范围仍受绑定频道强制限制。
                   </p>

@@ -49,7 +49,7 @@ public class IssueServiceImpl implements IssueService {
                                                   Long labelId, long page, long size) {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, viewerId);
-        if (!access.read()) throw BusinessException.forbidden("无权查看该频道的工单");
+        if (!access.read()) throw BusinessException.forbidden("无权查看该频道的议题");
         long current = Math.max(1, page);
         long pageSize = Math.min(100, Math.max(1, size));
         LambdaQueryWrapper<Issue> wrapper = new LambdaQueryWrapper<Issue>()
@@ -58,7 +58,7 @@ public class IssueServiceImpl implements IssueService {
         if (StringUtils.hasText(status)) {
             String normalized = status.trim().toUpperCase(Locale.ROOT);
             if (!Issue.OPEN.equals(normalized) && !Issue.CLOSED.equals(normalized)) {
-                throw BusinessException.badRequest("无效的工单状态");
+                throw BusinessException.badRequest("无效的议题状态");
             }
             wrapper.eq(Issue::getStatus, normalized);
         }
@@ -83,7 +83,7 @@ public class IssueServiceImpl implements IssueService {
     public IssueDetailResponse detail(Long channelId, Long number, Long viewerId) {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, viewerId);
-        if (!access.read()) throw BusinessException.forbidden("无权查看该频道的工单");
+        if (!access.read()) throw BusinessException.forbidden("无权查看该频道的议题");
         Issue issue = requireIssue(channelId, number);
         return toDetail(issue, access, viewerId);
     }
@@ -94,7 +94,7 @@ public class IssueServiceImpl implements IssueService {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, userId);
         if (!channel.isPublic() && !access.manage()) {
-            throw BusinessException.forbidden("只有公开频道或频道管理者可以提交工单");
+            throw BusinessException.forbidden("只有公开频道或频道管理者可以提交议题");
         }
         Issue issue = new Issue();
         issue.setChannelId(channelId);
@@ -116,11 +116,11 @@ public class IssueServiceImpl implements IssueService {
         Access access = access(channel, userId);
         Issue issue = requireIssue(channelId, number);
         if (!access.manage() && !Objects.equals(issue.getAuthorId(), userId)) {
-            throw BusinessException.forbidden("只有频道管理者或工单作者可以修改状态");
+            throw BusinessException.forbidden("只有频道管理者或议题作者可以修改状态");
         }
         String normalized = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
         if (!Issue.OPEN.equals(normalized) && !Issue.CLOSED.equals(normalized)) {
-            throw BusinessException.badRequest("工单只有打开和关闭两种状态");
+            throw BusinessException.badRequest("议题只有打开和关闭两种状态");
         }
         issue.setStatus(normalized);
         issue.setClosedAt(Issue.CLOSED.equals(normalized) ? LocalDateTime.now() : null);
@@ -134,7 +134,7 @@ public class IssueServiceImpl implements IssueService {
     public IssueDetailResponse updateAssignee(Long channelId, Long number, Long userId, Long assigneeId) {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, userId);
-        if (!access.manage()) throw BusinessException.forbidden("只有频道管理者可以分配工单");
+        if (!access.manage()) throw BusinessException.forbidden("只有频道管理者可以分配议题");
         Issue issue = requireIssue(channelId, number);
         if (assigneeId != null && !assignees(channelId, userId).stream()
                 .anyMatch(candidate -> candidate.id().equals(assigneeId))) {
@@ -176,9 +176,9 @@ public class IssueServiceImpl implements IssueService {
     public IssueCommentResponse comment(Long channelId, Long number, Long userId, CreateIssueCommentRequest request) {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, userId);
-        if (!access.read()) throw BusinessException.forbidden("无权评论该频道的工单");
+        if (!access.read()) throw BusinessException.forbidden("无权评论该频道的议题");
         Issue issue = requireIssue(channelId, number);
-        if (!issue.open()) throw BusinessException.badRequest("工单已关闭，无法继续评论");
+        if (!issue.open()) throw BusinessException.badRequest("议题已关闭，无法继续评论");
         IssueComment quote = null;
         if (request.quoteCommentId() != null) {
             quote = commentMapper.selectById(request.quoteCommentId());
@@ -266,28 +266,28 @@ public class IssueServiceImpl implements IssueService {
     private void notifyIssue(Channel channel, Issue issue, Long actorId, IssueComment comment) {
         Map<Long, String> recipients = new LinkedHashMap<>();
         if (!Objects.equals(issue.getAuthorId(), actorId)) {
-            recipients.put(issue.getAuthorId(), "你创建的工单收到了新评论。");
+            recipients.put(issue.getAuthorId(), "你创建的议题收到了新评论。");
         }
         if (issue.getAssigneeId() != null && !Objects.equals(issue.getAssigneeId(), actorId)) {
-            recipients.put(issue.getAssigneeId(), "你被指派的工单收到了新评论。");
+            recipients.put(issue.getAssigneeId(), "你被指派的议题收到了新评论。");
         }
         if (comment.getQuoteCommentId() != null) {
             IssueComment quote = commentMapper.selectById(comment.getQuoteCommentId());
             if (quote != null && !Objects.equals(quote.getAuthorId(), actorId)) {
-                recipients.put(quote.getAuthorId(), "有人在工单中回复了你的评论。");
+                recipients.put(quote.getAuthorId(), "有人在议题中回复了你的评论。");
             }
         }
         Matcher matcher = MENTION.matcher(comment.getBody());
         while (matcher.find()) {
             User mentioned = findByUsername(matcher.group(1));
             if (mentioned != null && !Objects.equals(mentioned.getId(), actorId)) {
-                recipients.put(mentioned.getId(), "你在工单评论中被提及。");
+                recipients.put(mentioned.getId(), "你在议题评论中被提及。");
             }
         }
         User actor = userMapper.selectById(actorId);
         String actorName = displayName(actor);
-        String title = "工单 #" + issue.getNumber() + " 有新回复";
-        String content = "频道「" + channel.getName() + "」的工单「" + issue.getTitle() + "」中，"
+        String title = "议题 #" + issue.getNumber() + " 有新回复";
+        String content = "频道「" + channel.getName() + "」的议题「" + issue.getTitle() + "」中，"
                 + actorName + " 回复：" + abbreviate(comment.getBody(), 180);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("issueId", issue.getId());
@@ -362,13 +362,14 @@ public class IssueServiceImpl implements IssueService {
     private Issue requireIssue(Long channelId, Long number) {
         Issue issue = issueMapper.selectOne(new LambdaQueryWrapper<Issue>()
                 .eq(Issue::getChannelId, channelId).eq(Issue::getNumber, number).last("LIMIT 1"));
-        if (issue == null) throw BusinessException.notFound("工单不存在");
+        if (issue == null) throw BusinessException.notFound("议题不存在");
         return issue;
     }
 
     private Channel requireChannel(Long channelId) {
         Channel channel = channelMapper.selectById(channelId);
         if (channel == null) throw BusinessException.notFound("频道不存在");
+        if (!channel.issueEnabled()) throw BusinessException.forbidden("该频道未开启议题功能");
         return channel;
     }
 

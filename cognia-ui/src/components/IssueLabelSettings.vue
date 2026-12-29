@@ -57,8 +57,8 @@ onMounted(load)
 <template>
   <section class="rounded-xl border bg-card">
     <header class="flex flex-col gap-1 border-b px-4 py-3">
-      <h2 class="text-sm font-semibold">工单标签</h2>
-      <p class="text-xs text-muted-foreground">管理频道工单可用的标签和颜色。</p>
+      <h2 class="text-sm font-semibold">议题标签</h2>
+      <p class="text-xs text-muted-foreground">管理频道议题可用的标签和颜色。</p>
     </header>
     <div class="flex flex-col gap-3 p-4">
       <div v-if="loading" class="flex h-12 items-center justify-center"><Spinner class="size-4" /></div>

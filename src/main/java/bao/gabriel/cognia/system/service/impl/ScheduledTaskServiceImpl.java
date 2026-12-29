@@ -25,12 +25,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
+
 
 @Slf4j
 @Service
 public class ScheduledTaskServiceImpl implements ScheduledTaskService {
 
+    // New tasks must see the full interval between scans, without replaying pre-start cleanup jobs.
+    private final LocalDateTime startedAt = LocalDateTime.now();
     private final ScheduledTaskMapper taskMapper;
     private final Map<String, TaskHandler> handlers;
     private final AuditService auditService;
@@ -118,7 +120,7 @@ public class ScheduledTaskServiceImpl implements ScheduledTaskService {
         List<ScheduledTask> tasks = taskMapper.selectList(new LambdaQueryWrapper<ScheduledTask>()
                 .eq(ScheduledTask::getEnabled, true));
         for (ScheduledTask task : tasks) {
-            if (!isDue(task, now)) {
+            if (!isDue(task, now, startedAt)) {
                 continue;
             }
             if (running.putIfAbsent(task.getCode(), Boolean.TRUE) != null) {
@@ -161,7 +163,7 @@ public class ScheduledTaskServiceImpl implements ScheduledTaskService {
         String status = success ? "SUCCESS" : "FAILED";
         task.setLastRunAt(ranAt);
         task.setLastStatus(status);
-        task.setLastMessage(truncate(message, 2000));
+        task.setLastMessage(truncate(message, 999));
         task.setLastDurationMs(durationMs);
         taskMapper.updateById(task);
 
@@ -185,7 +187,7 @@ public class ScheduledTaskServiceImpl implements ScheduledTaskService {
                 siteSettingService.formatDateTime(ranAt));
     }
 
-    private boolean isDue(ScheduledTask task, LocalDateTime now) {
+    static boolean isDue(ScheduledTask task, LocalDateTime now, LocalDateTime startedAt) {
         if (!StringUtils.hasText(task.getCronExpression())) {
             return false;
         }
@@ -196,7 +198,10 @@ public class ScheduledTaskServiceImpl implements ScheduledTaskService {
             log.warn("Invalid cron expression for task {}: {}", task.getCode(), task.getCronExpression());
             return false;
         }
-        LocalDateTime anchor = task.getLastRunAt() == null ? now.minusSeconds(1) : task.getLastRunAt();
+        LocalDateTime anchor = task.getLastRunAt() == null ? startedAt : task.getLastRunAt();
+        if (task.getUpdateTime() != null && task.getUpdateTime().isAfter(anchor)) {
+            anchor = task.getUpdateTime();
+        }
         LocalDateTime next = cron.next(anchor);
         return next != null && !next.isAfter(now);
     }

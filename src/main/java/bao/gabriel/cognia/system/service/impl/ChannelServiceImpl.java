@@ -174,6 +174,7 @@ public class ChannelServiceImpl implements ChannelService {
         channel.setPinnedOrder(0);
         channel.setFeatured(false);
         channel.setWebSearchEnabled(true);
+        channel.setIssueEnabled(true);
         channel.setCreateTime(now);
         channel.setUpdateTime(now);
         channelMapper.insert(channel);
@@ -194,6 +195,9 @@ public class ChannelServiceImpl implements ChannelService {
         channel.setDescription(trimToNull(request.description()));
         if (request.webSearchEnabled() != null) {
             channel.setWebSearchEnabled(request.webSearchEnabled());
+        }
+        if (request.issueEnabled() != null) {
+            channel.setIssueEnabled(request.issueEnabled());
         }
         channel.setUpdateTime(LocalDateTime.now());
         channelMapper.updateById(channel);
@@ -667,6 +671,7 @@ public class ChannelServiceImpl implements ChannelService {
     }
 
     @Override
+    @Transactional
     public void retryDocument(Long userId, Long channelId, Long documentId) {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, userId);
@@ -860,27 +865,35 @@ public class ChannelServiceImpl implements ChannelService {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, userId);
         if (!access.manage()) throw BusinessException.forbidden("只有频道管理者可以重新向量化");
-        List<KbDocument> documents = documentMapper.selectList(new LambdaQueryWrapper<KbDocument>()
-                .eq(KbDocument::getChannelId, channelId)
-                .ne(KbDocument::getStatus, DocumentStateMachine.DocumentStatus.DELETED.name()));
+        List<Long> documents = jdbcTemplate.queryForList("""
+                SELECT d.id FROM kb_document d WHERE d.channel_id = ? AND d.status <> 'DELETED'
+                  AND EXISTS (SELECT 1 FROM document_chunk dc WHERE dc.document_id = d.id)
+                ORDER BY d.id FOR UPDATE
+                """, Long.class, channelId);
         if (documents.isEmpty()) return 0;
         if (channel.reembedding()) {
             throw BusinessException.conflict("频道正在重新向量化，请等待当前任务完成");
         }
         channel.setReembedding(true);
         channelMapper.updateById(channel);
-        jdbcTemplate.update("""
-                UPDATE document_chunk SET embedding = NULL, embedding_status = 'PENDING'
-                WHERE document_id IN (SELECT id FROM kb_document WHERE channel_id = ? AND status <> 'DELETED')
-                """, channelId);
-        int queued = 0;
-        for (KbDocument document : documents) {
-            if (ingestionQueueService.enqueue(document.getId(), channelId, "EMBED")) queued++;
+        for (Long id : documents) {
+            if (!ingestionQueueService.enqueue(id, channelId, "EMBED")) {
+                throw BusinessException.conflict("队列容量不足或文档已有任务，本次重新向量化已回滚");
+            }
+            jdbcTemplate.update("""
+                    UPDATE document_chunk SET embedding = NULL, embedding_status = 'PENDING'
+                    WHERE document_id = ?
+                    """, id);
+            jdbcTemplate.update("""
+                    UPDATE kb_document SET status = 'PROCESSING', error_message = NULL, update_time = NOW()
+                    WHERE id = ? AND status = 'FAILED'
+                    """, id);
         }
-        return queued;
+        return documents.size();
     }
 
     @Override
+    @Transactional
     public int cancelReembed(Long channelId, Long userId) {
         Channel channel = requireChannel(channelId);
         Access access = access(channel, userId);
@@ -979,7 +992,7 @@ public class ChannelServiceImpl implements ChannelService {
                 channel.getReadmeKey(), channel.getAgentKey(), channel.getAgentName(),
                 channel.getAgentDescription(), channel.getAgentTags(),
                 siteSettingService.formatDateTime(channel.getUpdateTime()),
-                channel.webSearchEnabled(), channel.featured(), subscribed, channel.archived());
+                channel.webSearchEnabled(), channel.issueEnabled(), channel.featured(), subscribed, channel.archived());
     }
 
     private FolderResponse toFolder(Folder folder) {

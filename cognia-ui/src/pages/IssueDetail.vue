@@ -158,7 +158,7 @@ onMounted(init)
           </div>
         </div>
         <Button v-if="issue.canClose" variant="outline" size="sm" @click="toggleStatus">
-          {{ issue.status === 'OPEN' ? '关闭工单' : '重新打开' }}
+          {{ issue.status === 'OPEN' ? '关闭议题' : '重新打开' }}
         </Button>
       </div>
 
@@ -194,7 +194,7 @@ onMounted(init)
               <h2 class="text-sm font-semibold">添加评论</h2>
               <p class="text-xs text-muted-foreground">支持 Markdown；使用 @用户名 可提醒他人。</p>
             </div>
-            <div v-if="issue.status === 'CLOSED'" class="p-4 text-sm text-muted-foreground">工单已关闭，无法继续评论。</div>
+            <div v-if="issue.status === 'CLOSED'" class="p-4 text-sm text-muted-foreground">议题已关闭，无法继续评论。</div>
             <div v-else class="flex flex-col gap-3 p-4">
               <div v-if="quote" class="flex items-start gap-2 rounded-lg border bg-muted/40 p-2 text-xs">
                 <IconQuote class="mt-0.5 size-3.5 shrink-0" />
@@ -231,7 +231,7 @@ onMounted(init)
                 </span>
                 <IssueLabelChip :name="label.name" :color="label.color" />
               </button>
-              <p v-if="!labels.length" class="text-xs text-muted-foreground">暂无标签，可在工单列表管理。</p>
+              <p v-if="!labels.length" class="text-xs text-muted-foreground">暂无标签，可在议题列表管理。</p>
             </div>
           </div>
           <div v-else class="rounded-xl border bg-card p-3">
@@ -243,7 +243,7 @@ onMounted(init)
           </div>
           <div class="rounded-xl border bg-card p-3 text-xs text-muted-foreground">
             <p><IconMessageCircle class="mr-1 inline size-3.5" />{{ issue.commentCount }} 条评论</p>
-            <p class="mt-1">提出者默认收到该工单的所有回复。</p>
+            <p class="mt-1">提出者默认收到该议题的所有回复。</p>
           </div>
         </aside>
       </div>

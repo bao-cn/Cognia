@@ -106,14 +106,14 @@ onMounted(init)
             <IconChevronLeft class="size-4" />
           </Button>
           <div class="min-w-0">
-            <h1 class="truncate text-xl font-semibold">{{ channel.name }} · 工单</h1>
-            <p class="text-sm text-muted-foreground">公开频道的工单与讨论</p>
+            <h1 class="truncate text-xl font-semibold">{{ channel.name }} · 议题</h1>
+            <p class="text-sm text-muted-foreground">公开频道的议题与讨论</p>
           </div>
         </div>
-        <Button size="sm" @click="router.push(`/${owner}/${slug}/issues/new`)"><IconPlus class="mr-1 size-4" />新建工单</Button>
+        <Button size="sm" @click="router.push(`/${owner}/${slug}/issues/new`)"><IconPlus class="mr-1 size-4" />新建议题</Button>
       </div>
       <div v-else class="flex justify-end">
-        <Button size="sm" @click="router.push(`/${owner}/${slug}/issues/new`)"><IconPlus class="mr-1 size-4" />新建工单</Button>
+        <Button size="sm" @click="router.push(`/${owner}/${slug}/issues/new`)"><IconPlus class="mr-1 size-4" />新建议题</Button>
       </div>
 
       <div class="overflow-hidden rounded-xl border bg-card">
@@ -125,12 +125,12 @@ onMounted(init)
           <Button variant="ghost" size="sm" class="h-8" :class="!labelId ? 'bg-muted' : ''" @click="filterLabel(undefined)">全部标签</Button>
           <button v-for="label in labels" :key="label.id" class="rounded-full border px-2 py-0.5 text-[11px]"
                   :class="issueLabelClass(label.color)" @click="filterLabel(label.id)">{{ label.name }}</button>
-          <span class="ml-auto text-xs text-muted-foreground">{{ result?.total ?? 0 }} 个工单</span>
+          <span class="ml-auto text-xs text-muted-foreground">{{ result?.total ?? 0 }} 个议题</span>
         </div>
 
         <div v-if="!issues.length" class="flex flex-col items-center gap-2 py-16 text-sm text-muted-foreground">
           <IconCircleDot class="size-8" />
-          当前没有符合条件的工单
+          当前没有符合条件的议题
         </div>
         <div v-else class="divide-y">
           <button v-for="issue in issues" :key="issue.id" class="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-muted/40"

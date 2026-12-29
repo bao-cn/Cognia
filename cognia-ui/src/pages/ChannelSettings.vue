@@ -40,13 +40,14 @@ const canManage = computed(() => detail.value?.canManage ?? false)
 const canNotify = computed(() => detail.value?.canNotify ?? false)
 const channelPath = computed(() => `/${ownerParam.value}/${slugParam.value}`)
 
-const form = reactive({ name: '', description: '', webSearchEnabled: true })
+const form = reactive({ name: '', description: '', webSearchEnabled: true, issueEnabled: true })
 
 function fill(value: ChannelDetail) {
   detail.value = value
   form.name = value.channel.name
   form.description = value.channel.description ?? ''
   form.webSearchEnabled = value.channel.webSearchEnabled ?? true
+  form.issueEnabled = value.channel.issueEnabled ?? true
 }
 
 async function load() {
@@ -82,6 +83,7 @@ async function saveBasic() {
       name: form.name.trim(),
       description: form.description.trim(),
       webSearchEnabled: form.webSearchEnabled,
+      issueEnabled: form.issueEnabled,
     })
     fill(await channelApi.detail(channel.value.id))
     toast.success('频道设置已保存')
@@ -246,6 +248,13 @@ watch(() => [route.params.owner, route.params.channelSlug], load)
                 <p class="text-xs text-muted-foreground">仅在系统开启联网搜索后生效；关闭后使用本频道检索时不会调用联网搜索。</p>
               </div>
               <Switch v-model="form.webSearchEnabled" />
+            </div>
+            <div class="flex items-center justify-between gap-4 md:col-span-2">
+              <div>
+                <p class="text-sm font-medium">启用议题</p>
+                <p class="text-xs text-muted-foreground">关闭后频道页隐藏议题入口；已有议题数据会保留，重新开启后恢复访问。</p>
+              </div>
+              <Switch v-model="form.issueEnabled" />
             </div>
           </div>
           <div class="flex justify-end border-t px-4 py-3">

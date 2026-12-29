@@ -35,6 +35,9 @@ export const channelApi = {
   setArchived(id: string, archived: boolean, verificationCode?: string): Promise<ChannelCard> {
     return http.put<ChannelCard>(`/channels/${id}/archive`, { archived, verificationCode })
   },
+  indexVisuals(id: string): Promise<number> {
+    return http.post<number>(`/channels/${id}/embedding/visual`)
+  },
   reembed(id: string): Promise<number> {
     return http.post<number>(`/channels/${id}/reembed`)
   },
@@ -47,7 +50,7 @@ export const channelApi = {
   cancelEmbedding(id: string): Promise<number> {
     return http.post<number>(`/channels/${id}/embedding/cancel`)
   },
-  embeddingReadiness(ids: number[]): Promise<Record<string, boolean>> {
+  embeddingReadiness(ids: string[]): Promise<Record<string, boolean>> {
     return http.get<Record<string, boolean>>('/channels/embedding-readiness', { params: { ids: ids.join(',') } })
   },
   createFolder(channelId: string, payload: { parentId?: string; name: string }): Promise<ChannelFolder> {

@@ -123,20 +123,40 @@ function stopEmbeddingPoll() {
   if (embeddingPoll) { clearInterval(embeddingPoll); embeddingPoll = null }
 }
 
+function hasActiveTasks(status: ChannelEmbeddingStatus | null) {
+  return status?.reembedding || status?.jobs.some(j => j.status === 'QUEUED' || j.status === 'RUNNING')
+    || status?.records.some(r => r.stage === 'VISUAL' && (r.status === 'QUEUED' || r.status === 'PROCESSING'))
+}
+
 function scheduleEmbeddingPoll() {
   stopEmbeddingPoll()
   if (!channel.value) return
-  if (!embeddingStatus.value?.reembedding && !embeddingStatus.value?.jobs.some(j => j.status === 'QUEUED' || j.status === 'RUNNING')) return
+  if (!hasActiveTasks(embeddingStatus.value)) return
   embeddingPoll = setInterval(async () => {
     if (!channel.value) return stopEmbeddingPoll()
     try {
       embeddingStatus.value = await channelApi.embedding(channel.value.id)
-      if (!embeddingStatus.value.reembedding && !embeddingStatus.value.jobs.some(j => j.status === 'QUEUED' || j.status === 'RUNNING')) {
+      if (!hasActiveTasks(embeddingStatus.value)) {
         stopEmbeddingPoll()
         await load()
       }
     } catch { stopEmbeddingPoll() }
   }, 3000)
+}
+
+const indexingVisuals = ref(false)
+async function indexVisuals() {
+  if (!channel.value || indexingVisuals.value) return
+  indexingVisuals.value = true
+  try {
+    const count = await channelApi.indexVisuals(channel.value.id)
+    toast.success(count ? `已加入视觉索引队列（${count} 个文件）` : '当前没有可加入队列的文件')
+    await refreshEmbedding()
+  } catch (e: any) {
+    toast.error(e?.message || '视觉索引任务提交失败')
+  } finally {
+    indexingVisuals.value = false
+  }
 }
 
 async function reembed() {
@@ -202,7 +222,7 @@ function processingStatusVariant(status: string) {
 }
 
 function processingStageLabel(stage: string) {
-  return ({ UPLOAD: '上传', PARSE: '解析/OCR', EMBED: '向量化' } as Record<string, string>)[stage] ?? stage
+  return ({ UPLOAD: '上传', PARSE: '解析/OCR', EMBED: '向量化', VISUAL: '视觉索引' } as Record<string, string>)[stage] ?? stage
 }
 
 function recordProgress(record: ChannelProcessingRecord) {
@@ -213,7 +233,10 @@ function recordProgress(record: ChannelProcessingRecord) {
 async function retryRecord(record: ChannelProcessingRecord) {
   if (!channel.value) return
   try {
-    await channelApi.retryDocument(channel.value.id, record.documentId)
+    if (record.stage === 'VISUAL' && record.jobId)
+      await channelApi.retryEmbeddingJob(channel.value.id, record.jobId)
+    else
+      await channelApi.retryDocument(channel.value.id, record.documentId)
     toast.success('已重新加入处理队列')
     await refreshEmbedding()
   } catch (e: any) {
@@ -918,10 +941,10 @@ watch(() => route.name, (name) => {
           @click="openEmbedding">
           <IconActivity class="size-4" />向量化
         </button>
-        <button v-if="channel.isPublic || canManage" type="button" class="flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition"
+        <button v-if="(channel.isPublic || canManage) && channel.issueEnabled !== false" type="button" class="flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition"
           :class="activeView === 'issues' ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
           @click="goTab('issues')">
-          <IconMessageCircle class="size-4" />工单
+          <IconMessageCircle class="size-4" />议题
           <Badge v-if="openIssueCount" variant="secondary" class="h-5 min-w-5 px-1.5 text-[10px]">{{ openIssueCount }}</Badge>
         </button>
         <button v-if="canManage" type="button" class="flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm transition"
@@ -1311,9 +1334,13 @@ watch(() => route.name, (name) => {
               <h2 class="text-sm font-semibold">处理记录</h2>
               <p class="text-xs text-muted-foreground">按文件记录上传、解析/OCR、分片与向量化状态。文件处理完成后才会出现在文件管理器中。</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <Button variant="outline" size="sm" :disabled="embeddingLoading" @click="openEmbedding">
                 <IconRefresh class="mr-1 size-4" />刷新
+              </Button>
+              <Button v-if="canManage && embeddingStatus?.visualEnabled" variant="outline" size="sm"
+                :disabled="indexingVisuals || reembedLocked" @click="indexVisuals">
+                <Spinner v-if="indexingVisuals" class="mr-1 size-3" />补建视觉索引
               </Button>
               <Button size="sm" :disabled="reembedLocked" @click="reembed">
                 <Spinner v-if="reembedLocked" class="mr-1 size-3" />{{ reembedLocked ? '正在重新向量化' : '全部重新向量化' }}
@@ -1325,6 +1352,9 @@ watch(() => route.name, (name) => {
           </header>
           <div v-if="embeddingLoading" class="flex h-40 items-center justify-center"><Spinner class="size-5" /></div>
           <div v-else class="flex flex-col gap-4 p-4">
+            <p v-if="embeddingStatus?.visualEnabled" class="text-xs text-muted-foreground">
+              当前模型已索引 {{ embeddingStatus.visualCount }} 张图片或 PDF 页面。补建会将缺失的图片发送给视觉向量服务，文本检索可继续使用。
+            </p>
             <Alert v-if="embeddingStatus?.reembedding">
               <IconActivity class="size-4" />
               <AlertDescription>频道正在重新向量化，完成后会自动恢复检索并发送通知。</AlertDescription>
@@ -1406,7 +1436,7 @@ watch(() => route.name, (name) => {
                   </td>
                   <td class="whitespace-nowrap px-3 py-3 text-xs text-muted-foreground">{{ record.uploadedAt || '-' }}</td>
                   <td class="whitespace-nowrap px-3 py-3 text-right">
-                    <Button v-if="record.status !== 'SUCCESS'" variant="outline" size="sm" @click="retryRecord(record)">重试</Button>
+                    <Button v-if="record.status !== 'SUCCESS' && (record.stage !== 'VISUAL' || record.status === 'FAILED')" variant="outline" size="sm" @click="retryRecord(record)">重试</Button>
                   </td>
                 </tr>
               </tbody>

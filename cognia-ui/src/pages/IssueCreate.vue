@@ -67,8 +67,8 @@ function toggleLabel(id: number) {
 
 async function submit() {
   if (!channel.value) return
-  if (!form.title.trim()) return toast.error('请输入工单标题')
-  if (!form.body.trim()) return toast.error('请输入工单内容')
+  if (!form.title.trim()) return toast.error('请输入议题标题')
+  if (!form.body.trim()) return toast.error('请输入议题内容')
   submitting.value = true
   try {
     const issue = await issueApi.create(Number(channel.value.id), {
@@ -83,7 +83,7 @@ async function submit() {
         await issueApi.setLabels(Number(channel.value.id), issue.number, selectedLabelIds.value)
       }
     }
-    toast.success(`工单 #${issue.number} 已创建`)
+    toast.success(`议题 #${issue.number} 已创建`)
     await router.replace(`/${owner.value}/${slug.value}/issues/${issue.number}`)
   } catch (e) {
     toast.error(e instanceof Error ? e.message : '创建失败')
@@ -107,8 +107,8 @@ onMounted(init)
           <IconArrowLeft class="size-4" />
         </Button>
         <div>
-          <h1 class="text-xl font-semibold">新建工单</h1>
-          <p class="text-sm text-muted-foreground">{{ channel.name }} · 公开频道的工单</p>
+          <h1 class="text-xl font-semibold">新建议题</h1>
+          <p class="text-sm text-muted-foreground">{{ channel.name }} · 公开频道的议题</p>
         </div>
       </div>
 
@@ -133,13 +133,13 @@ onMounted(init)
               <Markdown v-if="form.body.trim()" :text="form.body" />
               <p v-else class="text-sm text-muted-foreground">没有可预览的内容。</p>
             </div>
-            <p class="text-xs text-muted-foreground">支持 Markdown；使用 @用户名 可以提醒他人。创建后提出者会默认收到该工单的所有回复。</p>
+            <p class="text-xs text-muted-foreground">支持 Markdown；使用 @用户名 可以提醒他人。创建后提出者会默认收到该议题的所有回复。</p>
           </div>
 
           <div class="flex justify-end gap-2 border-t pt-4">
             <Button variant="outline" @click="router.push(`/${owner}/${slug}/issues`)">取消</Button>
             <Button :disabled="submitting" @click="submit">
-              <Spinner v-if="submitting" class="mr-2" /><IconSend v-else class="mr-2 size-4" />创建工单
+              <Spinner v-if="submitting" class="mr-2" /><IconSend v-else class="mr-2 size-4" />创建议题
             </Button>
           </div>
         </div>
@@ -165,11 +165,11 @@ onMounted(init)
                 </span>
                 <IssueLabelChip :name="label.name" :color="label.color" />
               </button>
-              <p v-if="!labels.length" class="text-xs text-muted-foreground">暂无标签，可在工单列表管理。</p>
+              <p v-if="!labels.length" class="text-xs text-muted-foreground">暂无标签，可在议题列表管理。</p>
             </div>
           </div>
           <div class="rounded-xl border bg-card p-3 text-xs text-muted-foreground">
-            工单只有打开和关闭两种状态，创建后不会提供删除操作。
+            议题只有打开和关闭两种状态，创建后不会提供删除操作。
           </div>
         </aside>
       </div>

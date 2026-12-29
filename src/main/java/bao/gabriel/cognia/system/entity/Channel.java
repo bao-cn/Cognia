@@ -52,6 +52,7 @@ public class Channel extends BaseEntity {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime featuredTime;
     private Boolean webSearchEnabled;
+    private Boolean issueEnabled;
     private Boolean archived;
     private Boolean reembedding;
 
@@ -65,6 +66,10 @@ public class Channel extends BaseEntity {
 
     public boolean webSearchEnabled() {
         return !Boolean.FALSE.equals(webSearchEnabled);
+    }
+
+    public boolean issueEnabled() {
+        return !Boolean.FALSE.equals(issueEnabled);
     }
 
     public boolean archived() {
