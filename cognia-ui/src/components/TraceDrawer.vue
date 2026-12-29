@@ -26,6 +26,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useDebugStore } from '@/stores/debug'
 import { traceApi } from '@/api'
 import type { ChatTraceDetail, ChatTraceSummary, TraceReplayResult } from '@/types/api'
+import TraceTimeline from './TraceTimeline.vue'
+import { fromServer } from '@/lib/trace-timeline'
 import Markdown from '@/components/Markdown.vue'
 
 const debugStore = useDebugStore()
@@ -60,7 +62,7 @@ const tools = computed<Record<string, any>>(() => trace.value.tools ?? {})
 const output = computed<Record<string, any>>(() => trace.value.output ?? {})
 const cache = computed<Record<string, any>>(() => trace.value.cache ?? {})
 const timing = computed<Record<string, any>>(() => trace.value.timing ?? {})
-const stages = computed<any[]>(() => Array.isArray(trace.value.stages) ? trace.value.stages : [])
+
 const candidates = computed<any[]>(() => Array.isArray(retrieval.value.candidates) ? retrieval.value.candidates : [])
 const toolCalls = computed<any[]>(() => Array.isArray(tools.value.calls) ? tools.value.calls : [])
 const chunks = computed<any[]>(() => Array.isArray(llm.value.chunks) ? llm.value.chunks : [])
@@ -81,7 +83,14 @@ const tabs = [
 ]
 
 const totalMs = computed(() => Number(detail.value?.durationMs ?? timing.value.totalMs ?? 0))
-const maxStageMs = computed(() => Math.max(1, ...stages.value.map(stage => Number(stage.durationMs ?? 0))))
+const serverTimeline = computed(() => fromServer(trace.value, detail.value?.question ?? '', totalMs.value))
+const local = computed(() => debugStore.local)
+const localRows = computed(() => debugStore.recent.filter(item => {
+  const status = item.events.some(e => e.status === 'failed') ? 'FAILED'
+    : item.events.some(e => e.status === 'stopped') ? 'TRUNCATED' : 'SUCCESS'
+  return (appliedStatus.value === 'ALL' || appliedStatus.value === status)
+    && item.title.toLowerCase().includes(appliedKeyword.value.trim().toLowerCase())
+}))
 
 function pretty(value: any) {
   try {
@@ -89,10 +98,6 @@ function pretty(value: any) {
   } catch {
     return String(value)
   }
-}
-
-function stageWidth(stage: any) {
-  return `${Math.max(2, (Number(stage.durationMs ?? 0) / maxStageMs.value) * 100)}%`
 }
 
 function statusVariant(status?: string) {
@@ -151,16 +156,12 @@ function goPage(next: number) {
 
 function openDetail(traceId: string) {
   debugStore.traceId = traceId
-  view.value = 'detail'
   activeTab.value = 'overview'
-  replayResult.value = null
-  void load()
 }
 
 function backToList() {
   view.value = 'list'
-  debugStore.traceId = null
-  void loadList()
+  debugStore.openList()
 }
 
 async function load() {
@@ -193,8 +194,8 @@ async function replay(stage: 'retrieval' | 'llm') {
   }
 }
 
-watch(() => [debugStore.drawerOpen, debugStore.traceId], () => {
-  if (!debugStore.drawerOpen) return
+watch(() => [debugStore.drawerOpen, debugStore.traceId, local.value], () => {
+  if (!debugStore.drawerOpen || local.value) return
   if (debugStore.traceId) {
     view.value = 'detail'
     replayResult.value = null
@@ -212,14 +213,21 @@ watch(() => debugStore.drawerOpen, (value) => {
 
 <template>
   <Sheet v-model:open="debugStore.drawerOpen">
-    <SheetContent side="right" class="w-full gap-0 border-l p-0 sm:max-w-[880px]" :refresh="view === 'list' ? loadList : load">
-      <SheetHeader class="border-b px-5 py-4 pr-24">
+    <SheetContent side="right" class="top-[var(--caption-height,0px)] h-auto w-full gap-0 border-l p-0 sm:max-w-[1080px]" :refresh="local ? undefined : view === 'list' ? loadList : load">
+      <SheetHeader v-if="local" class="gap-1 border-b px-4 py-3 pr-14">
+        <SheetTitle class="flex items-center gap-2 text-base">
+          <IconActivity class="size-4 text-muted-foreground" />任务时间轴
+          <Button v-if="debugStore.recent.includes(local)" size="sm" variant="ghost" class="ml-auto h-6" @click="backToList">返回列表</Button>
+        </SheetTitle>
+        <SheetDescription class="truncate text-xs" data-i18n-skip>{{ local.title }}</SheetDescription>
+      </SheetHeader>
+      <SheetHeader v-else class="border-b px-5 py-4 pr-24">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="flex min-w-0 flex-col gap-1">
             <SheetTitle class="flex items-center gap-2 text-base">
               <IconActivity class="size-4 text-muted-foreground" />
               开发链路
-              <Badge v-if="detail" :variant="statusVariant(detail.status)" class="h-5 px-2 text-[11px]">
+              <Badge v-if="detail && view === 'detail'" :variant="statusVariant(detail.status)" class="h-5 px-2 text-[11px]">
                 {{ detail.status }}
               </Badge>
             </SheetTitle>
@@ -250,6 +258,8 @@ watch(() => debugStore.drawerOpen, (value) => {
         </div>
       </SheetHeader>
 
+      <TraceTimeline v-if="local" :trace="local" :key="local.started" />
+      <template v-else>
       <div v-if="view === 'detail' && hasError" class="flex items-start gap-2 border-b bg-destructive/10 px-5 py-3 text-sm text-destructive">
         <IconAlertTriangle class="mt-0.5 size-4 shrink-0" />
         <span class="break-all">{{ trace.error?.message || detail?.status }}</span>
@@ -284,6 +294,15 @@ watch(() => debugStore.drawerOpen, (value) => {
           <span class="ml-auto text-xs text-muted-foreground">共 {{ total }} 条</span>
         </div>
 
+        <div v-if="page === 1 && localRows.length" class="max-h-[32vh] shrink-0 overflow-auto border-b">
+          <p class="bg-muted/40 px-4 py-2 text-xs text-muted-foreground">本机研究任务 · 仅保留本次运行的最近 20 条</p>
+          <button v-for="item in localRows" :key="item.started" type="button"
+            class="flex w-full items-center gap-3 px-4 py-3 text-sm hover:bg-muted/50" @click="debugStore.showLocal(item)">
+            <IconActivity class="size-4 text-violet-500" />
+            <span class="flex-1 truncate text-left" data-i18n-skip>{{ item.title }}</span>
+            <span class="text-xs text-muted-foreground">{{ item.end == null ? '进行中' : item.events.length + ' 条轨迹' }}</span>
+          </button>
+        </div>
         <div v-if="listLoading" class="flex h-52 items-center justify-center">
           <Spinner class="size-6" />
         </div>
@@ -340,7 +359,8 @@ watch(() => debugStore.drawerOpen, (value) => {
           </button>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto p-5">
+        <TraceTimeline v-if="activeTab === 'timeline'" :trace="serverTimeline" :key="detail.traceId" />
+        <div v-else class="min-h-0 flex-1 overflow-y-auto p-5">
           <!-- 概览 -->
           <div v-if="activeTab === 'overview'" class="flex flex-col gap-4">
             <section class="rounded-xl border bg-card">
@@ -597,33 +617,8 @@ watch(() => debugStore.drawerOpen, (value) => {
             </section>
           </div>
 
-          <!-- 时序 -->
-          <div v-else-if="activeTab === 'timeline'" class="flex flex-col gap-3">
-            <section class="rounded-xl border bg-card">
-              <header class="flex items-center justify-between border-b px-4 py-2.5">
-                <span class="text-sm font-semibold">阶段耗时（总 {{ totalMs }} ms）</span>
-                <Button variant="ghost" size="sm" @click="copy(stages, '已复制阶段数据')"><IconCopy class="mr-1 size-3.5" />复制</Button>
-              </header>
-              <div class="flex flex-col gap-2 p-4">
-                <div v-for="(stage, index) in stages" :key="index" class="flex flex-col gap-1">
-                  <div class="flex items-center justify-between text-xs">
-                    <span class="font-medium">{{ stage.name }}</span>
-                    <span :class="stage.status === 'SUCCESS' ? 'text-muted-foreground' : 'text-destructive'">
-                      {{ stage.status }} · {{ stage.durationMs }} ms
-                    </span>
-                  </div>
-                  <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      class="h-full rounded-full"
-                      :class="stage.status === 'SUCCESS' ? 'bg-primary' : 'bg-destructive'"
-                      :style="{ width: stageWidth(stage) }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
         </div>
+      </template>
       </template>
     </SheetContent>
   </Sheet>

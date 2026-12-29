@@ -14,7 +14,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,16 +46,9 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
 
     @Override
     public Result stream(Request request, Listener listener) {
-        ResolvedModel model = request.model();
         ObjectMapper mapper = client.mapper();
         ObjectNode body = buildBody(request, mapper);
-        try {
-            listener.onRequest(body);
-        } catch (Exception ignored) {
-            // tracing hooks must never break the stream
-        }
-        HttpResponse<InputStream> response = client.stream(model.baseUrl(), PATH, model.apiKey(), body);
-        ProtocolClientSupport.ensureSuccess(response, client);
+        var response = ProtocolClientSupport.openStream(client, PATH, request, body, listener);
         return readStream(response.body(), mapper, listener);
     }
 
@@ -230,7 +222,8 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
         }
         ArrayNode toolCalls = mapper.createArrayNode();
         state.toolCalls.forEach(toolCalls::add);
-        return new Result(state.content.toString(), state.reasoning.toString(), toolCalls);
+        return new Result(state.content.toString(), state.reasoning.toString(), toolCalls,
+                state.input, state.output, state.cached, null);
     }
 
     private void handle(StreamState state, String eventName, String payload,
@@ -269,7 +262,14 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
                 }
             }
             case "response.output_item.done" -> addFunctionCall(state, node.path("item"), mapper);
-            case "response.completed" -> state.done = true;
+            case "response.completed" -> {
+                JsonNode usage = node.path("response").path("usage");
+                if (usage.hasNonNull("input_tokens")) state.input = usage.get("input_tokens").asInt();
+                if (usage.hasNonNull("output_tokens")) state.output = usage.get("output_tokens").asInt();
+                JsonNode details = usage.path("input_tokens_details");
+                if (details.hasNonNull("cached_tokens")) state.cached = details.get("cached_tokens").asInt();
+                state.done = true;
+            }
             case "error" -> throw BusinessException.badRequest("模型服务返回错误：" + ProtocolClientSupport.errorMessage(node));
             case "response.failed" -> throw BusinessException.badRequest("模型服务返回错误：" + ProtocolClientSupport.errorMessage(node));
             default -> {
@@ -341,6 +341,7 @@ public class OpenAiResponseProtocolClient implements ChatProtocolClient {
     }
 
     private static final class StreamState {
+        private Integer input, output, cached;
         private final StringBuilder content = new StringBuilder();
         private final StringBuilder reasoning = new StringBuilder();
         private final List<ObjectNode> toolCalls = new ArrayList<>();

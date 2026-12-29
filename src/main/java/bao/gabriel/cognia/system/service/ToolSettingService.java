@@ -16,4 +16,8 @@ public interface ToolSettingService {
     boolean webSearchUsable();
 
     boolean webFetchEnabled();
+
+    default boolean disabled(String name) {
+        return getSetting().disabledNames().contains(name);
+    }
 }

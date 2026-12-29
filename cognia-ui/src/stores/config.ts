@@ -16,6 +16,12 @@ type ConfigInfo = {
 
 const STORAGE_KEY = 'app_config'
 
+function resolveTheme(source: THEMES): 'light' | 'dark' {
+  if (source === THEMES.SYSTEM)
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return source
+}
+
 export const useConfigStore = defineStore('config', {
   state: () => {
     const saved = localStorage.getItem(STORAGE_KEY)
@@ -42,10 +48,7 @@ export const useConfigStore = defineStore('config', {
   },
   getters: {
     actualTheme(state): 'light' | 'dark' {
-      if (state.configInfo.theme === THEMES.SYSTEM) {
-        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-      }
-      return state.configInfo.theme as 'light' | 'dark'
+      return resolveTheme(state.configInfo.theme)
     },
     actualLanguage(state): LocaleType {
       return state.configInfo.language
@@ -72,7 +75,9 @@ export const useConfigStore = defineStore('config', {
     },
     applyTheme() {
       const root = document.documentElement
-      const theme = this.actualTheme
+      const source = this.configInfo.theme
+      const theme = resolveTheme(source)
+      if (root.dataset.desktop) root.dataset.themeSource = source
       root.classList.remove('light', 'dark')
       root.classList.add(theme)
     },

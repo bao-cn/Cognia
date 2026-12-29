@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import type { AppNotification } from '@/types/api'
+import { streamFetch } from '@/api/http'
 import { notificationApi } from '@/api'
 import { getAccessToken } from '@/utils/token'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+import { API_BASE as BASE_URL } from '@/lib/api-base'
 
 let controller: AbortController | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
@@ -90,10 +91,9 @@ export const useNotificationStore = defineStore('notification', {
 
     async consume(signal: AbortSignal): Promise<void> {
       try {
-        const response = await fetch(`${BASE_URL}/notifications/stream`, {
+        const response = await streamFetch(`${BASE_URL}/notifications/stream`, {
           headers: {
             Accept: 'text/event-stream',
-            Authorization: `Bearer ${getAccessToken() ?? ''}`,
           },
           signal,
         })

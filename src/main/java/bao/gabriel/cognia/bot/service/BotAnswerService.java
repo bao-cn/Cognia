@@ -4,7 +4,9 @@ import bao.gabriel.cognia.bot.dto.BotAnswer;
 import bao.gabriel.cognia.common.ai.ChatProtocolClient;
 import bao.gabriel.cognia.common.ai.ChatProtocolDispatcher;
 import bao.gabriel.cognia.rag.dto.RetrievedChunk;
-import bao.gabriel.cognia.rag.service.EmbeddingService;
+import bao.gabriel.cognia.rag.visual.VisualContext;
+import bao.gabriel.cognia.rag.visual.VisualSearchService;
+import bao.gabriel.cognia.system.service.RagSettingService;
 import bao.gabriel.cognia.rag.service.RetrievalService;
 import bao.gabriel.cognia.bot.entity.Bot;
 import bao.gabriel.cognia.system.entity.PromptSetting;
@@ -39,7 +41,8 @@ public class BotAnswerService {
     private static final int MAX_CHUNKS = 8;
     private static final int MAX_ANSWER_CHARS = 4000;
 
-    private final EmbeddingService embeddingService;
+    private final VisualSearchService visualSearch;
+    private final RagSettingService ragSettings;
     private final RetrievalService retrievalService;
     private final ModelConfigService modelConfigService;
     private final PromptSettingService promptSettingService;
@@ -55,9 +58,8 @@ public class BotAnswerService {
             return new BotAnswer("请 @ 我并输入问题。", List.of());
         }
 
-        EmbeddingService.EmbeddedText embedded = embeddingService.embed(question.trim());
         List<RetrievedChunk> chunks = retrievalService.retrieve(
-                question.trim(), embedded.vector(), scope.viewerId(), scope.channelIds());
+                question.trim(), scope.viewerId(), scope.channelIds());
         List<RetrievedChunk> scoped = chunks.stream()
                 .filter(chunk -> scope.allows(chunk.channelId()))
                 .limit(MAX_CHUNKS)
@@ -103,8 +105,12 @@ public class BotAnswerService {
         system.put("content", resolveSystemPrompt(bot));
         ObjectNode user = messages.addObject();
         user.put("role", "user");
-        user.put("content", "检索资料：\n" + context + "\n问题：" + question.trim());
+        user.put("content", promptSettingService.getSetting().render("botQuestion",
+                java.util.Map.of("context", context.toString(), "question", question.trim())));
 
+        if (model.supportsVision()) {
+            VisualContext.append(user, visualSearch.originals(ragSettings.getSetting(), scoped.subList(0, index), scope.viewerId()));
+        }
         try {
             ChatProtocolClient.Result result = dispatcher.stream(model, messages, null, false, null,
                     new ChatProtocolClient.Listener() {

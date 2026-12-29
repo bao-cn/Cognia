@@ -1,9 +1,17 @@
-import type { ChatCapabilities, ChatConversation, ChatConversationDetail, CitationSource, PublicChatModel } from '@/types/api'
-export type { CitationSource }
-import { http } from './http'
-import { getAccessToken } from '@/utils/token'
+import type { ChatContextInfo, ChatUsageInfo, PlanningUsage, ChatCapabilities, ChatConversation, ChatConversationDetail, CitationSource, PublicChatModel } from '@/types/api'
+export type { CitationSource, ChatContextInfo, ChatUsageInfo }
+import { http, streamFetch } from './http'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+import { API_BASE as BASE_URL } from '@/lib/api-base'
+
+export interface WorkspacePreview {
+  id: string
+  title: string
+  workspaceId: string
+  more: boolean
+  pinned: boolean
+  favorited: boolean
+}
 
 export interface ChatMessagePayload {
   role: 'user' | 'assistant'
@@ -30,10 +38,19 @@ export interface ChatAttachmentResult extends ChatAttachmentPayload {
 export interface ChatStreamPayload {
   modelId?: number
   messages: ChatMessagePayload[]
-  channelIds?: number[]
+  channelIds?: string[]
+  skillId?: string
+  skillRefs?: (import('@/lib/inline-skills').SkillRef & { localInstructions?: string })[]
+  supplementalContext?: string
+  outputLimit?: number
+  jsonOutput?: boolean
+  allowContextSummary?: boolean
+  planning?: PlanningUsage
+  execution?: import('@/lib/agent-history').TurnHistory
   effort?: string
   thinking?: boolean
   conversationId?: string
+  workspaceId?: string
   temporary?: boolean
   webSearch?: boolean
   attachments?: ChatAttachmentPayload[]
@@ -54,22 +71,6 @@ export interface ChatCacheInfo {
   hitRate?: number
 }
 
-export interface ChatContextInfo {
-  usedTokens: number
-  maxTokens: number
-  percent: number
-  compressionThreshold?: number
-  compressed?: boolean
-  droppedMessages?: number
-}
-
-export interface ChatUsageInfo {
-  promptTokens: number
-  completionTokens: number
-  cacheHitTokens: number
-  cacheMissTokens: number
-}
-
 export interface ChatStreamHandlers {
   onStart?: (data: { model: string, provider: string, supportsTools: boolean, supportsVision?: boolean, conversationId?: string }) => void
   onCache?: (data: ChatCacheInfo) => void
@@ -78,8 +79,8 @@ export interface ChatStreamHandlers {
   onCitations?: (sources: CitationSource[]) => void
   onReasoning?: (delta: string) => void
   onText?: (delta: string) => void
-  onTool?: (data: { id?: string, name: string, status: string, arguments?: string, output?: string }) => void
-  onDone?: (data: { assistantMessageId?: string }) => void
+  onTool?: (data: { id?: string, name: string, status: string, title?: string, plan?: string, arguments?: string, output?: string, failed?: boolean }) => void
+  onDone?: (data: { assistantMessageId?: string, memoryTicket?: string }) => void
   onTruncated?: (message: string) => void
   onTrace?: (traceId: string) => void
   onError?: (message: string) => void
@@ -90,7 +91,18 @@ export const chatApi = {
     return http.get<PublicChatModel[]>('/chat/models')
   },
 
-  uploadAttachment(file: File, conversationId?: string | null): Promise<ChatAttachmentResult> {
+  uploadAttachment(file: File, conversationId?: string | null, temporary = false): Promise<ChatAttachmentResult> {
+    // Temporary images go straight to the model, without creating a stored draft.
+    if (temporary && file.type.startsWith('image/')) {
+      if (!file.size || file.size > 10 * 1024 * 1024) return Promise.reject(new Error('图片不能为空或超过 10 MB'))
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(new Error('无法读取图片'))
+        reader.onload = () => resolve({ type: 'IMAGE', kind: 'IMAGE', name: file.name, size: file.size,
+          mimeType: file.type, dataUrl: String(reader.result) })
+        reader.readAsDataURL(file)
+      })
+    }
     const form = new FormData()
     form.append('file', file)
     if (conversationId) form.append('conversationId', conversationId)
@@ -104,12 +116,33 @@ export const chatApi = {
     return http.get<ChatCapabilities>('/chat/capabilities')
   },
 
-  conversations(archived = false): Promise<ChatConversation[]> {
-    return http.get<ChatConversation[]>('/chat/conversations', { params: { archived } })
+  workspacePreviews() {
+    return http.get<WorkspacePreview[]>('/chat/workspaces/preview')
+  },
+
+  submitTurn(payload: ChatStreamPayload, signal: AbortSignal) {
+    return http.post<{ conversationId: string, userMessageId: string, memoryTools?: import('../../electron/agent').Definition[] }>('/chat/turns', payload, { signal })
+  },
+
+  interrupt(id: string, execution: import('@/lib/agent-history').TurnHistory, planning: PlanningUsage, content: string) {
+    return http.post<string>(`/chat/conversations/${encodeURIComponent(id)}/interrupt`,
+      { execution, planning, content: content.slice(-128000) }, { timeout: 10000 })
+  },
+
+  conversations(archived = false, offset = 0, workspaceId?: string): Promise<ChatConversation[]> {
+    return http.get<ChatConversation[]>('/chat/conversations', { params: { archived, offset, workspaceId } })
   },
 
   conversation(id: string | number): Promise<ChatConversationDetail> {
     return http.get<ChatConversationDetail>(`/chat/conversations/${id}`)
+  },
+
+  moveConversation(id: string, workspaceId: string) {
+    return http.put<void>(`/chat/conversations/${id}/workspace`, { workspaceId })
+  },
+
+  resetWorkspace(id: string) {
+    return http.put<void>(`/chat/workspaces/${id}/reset`)
   },
 
   pinConversation(id: string | number, pinned: boolean): Promise<void> {
@@ -129,13 +162,11 @@ export const chatApi = {
   },
 
   async stream(payload: ChatStreamPayload, handlers: ChatStreamHandlers, signal?: AbortSignal): Promise<void> {
-    const token = getAccessToken()
-    const response = await fetch(`${BASE_URL}/chat/stream`, {
+    const response = await streamFetch(`${BASE_URL}/chat/stream`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify(payload),
       signal,

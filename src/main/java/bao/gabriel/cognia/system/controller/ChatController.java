@@ -2,7 +2,11 @@ package bao.gabriel.cognia.system.controller;
 
 import bao.gabriel.cognia.common.api.ApiResponse;
 import bao.gabriel.cognia.rag.service.ChatService;
+import bao.gabriel.cognia.rag.service.ChatTools;
+import bao.gabriel.cognia.rag.service.ChatUsage;
+import bao.gabriel.cognia.system.dto.chat.TurnHistory;
 import bao.gabriel.cognia.security.SecurityUtils;
+import bao.gabriel.cognia.system.dto.chat.WorkspaceConversationPreview;
 import bao.gabriel.cognia.system.dto.chat.ChatRequest;
 import bao.gabriel.cognia.system.dto.chat.ForkConversationRequest;
 import bao.gabriel.cognia.system.dto.chat.PublicChatModel;
@@ -36,14 +40,17 @@ public class ChatController {
     private final ChatService chatService;
     private final ChatConversationService conversationService;
     private final RagSettingService ragSettingService;
+    private final ChatTools tools;
 
     @GetMapping("/capabilities")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<Map<String, Object>> capabilities() {
-        boolean enabled = ragSettingService.webSearchEnabled();
+        var web = tools.webAccess(ragSettingService.getSetting(), null, true);
+        boolean enabled = web.search() || web.fetch();
         return ApiResponse.success(Map.of(
-                "webSearchEnabled", enabled,
-                "allowUserWebSearch", ragSettingService.allowUserWebSearch(),
+                "retrievalAvailable", !tools.retrievalDisabled(),
+                "webSearchEnabled", web.search(),
+                "allowUserWebSearch", enabled && ragSettingService.allowUserWebSearch(),
                 "webSearchAvailable", enabled));
     }
 
@@ -63,8 +70,49 @@ public class ChatController {
     @GetMapping("/conversations")
     @PreAuthorize("hasAuthority('chat:read')")
     public ApiResponse<List<bao.gabriel.cognia.system.dto.chat.ConversationSummaryResponse>> conversations(
-            @RequestParam(defaultValue = "false") boolean archived) {
-        return ApiResponse.success(conversationService.list(SecurityUtils.getUserId(), archived));
+            @RequestParam(defaultValue = "false") boolean archived,
+            @RequestParam(required = false) String workspaceId,
+            @RequestParam(defaultValue = "0") int offset) {
+        return ApiResponse.success(conversationService.list(SecurityUtils.getUserId(), archived, workspaceId, offset));
+    }
+
+    @GetMapping("/workspaces/preview")
+    @PreAuthorize("hasAuthority('chat:read')")
+    public ApiResponse<List<WorkspaceConversationPreview>> workspacePreviews() {
+        return ApiResponse.success(conversationService.workspacePreviews(SecurityUtils.getUserId()));
+    }
+
+    @PostMapping("/turns")
+    @PreAuthorize("hasAuthority('chat:use')")
+    public ApiResponse<ChatService.Submitted> submit(@Valid @RequestBody ChatRequest request) {
+        return ApiResponse.success(chatService.submit(request, SecurityUtils.getUserId()));
+    }
+
+    @PostMapping("/conversations/{id}/interrupt")
+    @PreAuthorize("hasAuthority('chat:use')")
+    public ApiResponse<String> interrupt(@PathVariable String id, @Valid @RequestBody TurnHistory.Interrupted request) {
+        var metrics = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+        metrics.putPOJO("execution", request.execution());
+        metrics.set("usage", new ChatUsage().snapshot(request.planning(), 0));
+        var message = conversationService.finishTurn(id, SecurityUtils.getUserId(), request.execution().userMessageId(),
+                null, request.content(), "", null, metrics.toString());
+        return ApiResponse.success(message.toString());
+    }
+
+    public record MoveConversation(String workspaceId) {}
+
+    @PutMapping("/conversations/{id}/workspace")
+    @PreAuthorize("hasAuthority('chat:read')")
+    public ApiResponse<Void> move(@PathVariable String id, @RequestBody MoveConversation request) {
+        conversationService.move(id, SecurityUtils.getUserId(), request.workspaceId());
+        return ApiResponse.success();
+    }
+
+    @PutMapping("/workspaces/{id}/reset")
+    @PreAuthorize("hasAuthority('chat:read')")
+    public ApiResponse<Void> resetWorkspace(@PathVariable String id) {
+        conversationService.resetWorkspace(id, SecurityUtils.getUserId());
+        return ApiResponse.success();
     }
 
     @GetMapping("/conversations/{id}")
@@ -100,6 +148,7 @@ public class ChatController {
 
     private PublicChatModel toChatModel(PublicModelResponse model) {
         return new PublicChatModel(model.id(), model.providerName(), model.modelId(),
-                model.displayName(), model.supportsTools(), model.thinkingEnabled(), model.supportsVision());
+                model.displayName(), model.supportsTools(), model.thinkingEnabled(), model.supportsVision(),
+                model.reasoningEffort(), model.reasoningLevels());
     }
 }

@@ -138,6 +138,19 @@ public class RagSettingServiceImpl implements RagSettingService {
         if (request.titleGenerationEnabled() != null) {
             setting.setTitleGenerationEnabled(request.titleGenerationEnabled());
         }
+        if (request.visualEmbeddingEnabled() != null) {
+            setting.setVisualEmbeddingEnabled(request.visualEmbeddingEnabled());
+        }
+        if (request.visualEmbeddingModelId() != null) {
+            setting.setVisualEmbeddingModelId(request.visualEmbeddingModelId());
+        }
+        if (request.visualContextEnabled() != null) {
+            setting.setVisualContextEnabled(request.visualContextEnabled());
+        }
+        if (Boolean.FALSE.equals(request.visualEmbeddingEnabled())) {
+            setting.setVisualEmbeddingModelId(null);
+            setting.setVisualContextEnabled(false);
+        }
         if (request.imageEmbeddingEnabled() != null) {
             setting.setImageEmbeddingEnabled(request.imageEmbeddingEnabled());
         }
@@ -159,6 +172,14 @@ public class RagSettingServiceImpl implements RagSettingService {
     }
 
     private void validate(RagSetting setting) {
+        if (Boolean.TRUE.equals(setting.getVisualEmbeddingEnabled())) {
+            ModelConfig visual = setting.getVisualEmbeddingModelId() == null ? null
+                    : modelConfigMapper.selectById(setting.getVisualEmbeddingModelId());
+            if (visual == null || !ModelConfig.TYPE_VISUAL.equals(visual.getModelType()) || !visual.enabled()
+                    || visual.getDimension() == null || visual.getDimension() <= 0) {
+                throw BusinessException.badRequest("请选择已启用且配置了维度的视觉向量模型");
+            }
+        }
         if (setting.getChunkSize() == null || setting.getChunkSize() < 100) {
             throw BusinessException.badRequest("chunk_size 不能小于 100");
         }
@@ -212,6 +233,7 @@ public class RagSettingServiceImpl implements RagSettingService {
                 setting.semanticCacheThreshold(), setting.semanticCacheTtlMinutes(),
                 setting.semanticCacheMaxEntries(), setting.retrievalCacheTtlMinutes(),
                 setting.retrievalCacheMaxEntries(), setting.titleGenerationEnabled(),
+                setting.visualEmbeddingEnabled(), setting.getVisualEmbeddingModelId(), setting.visualContextEnabled(),
                 setting.imageEmbeddingEnabled(), setting.getImageCaptionModelId(), setting.imageCaptionPrompt());
     }
 }

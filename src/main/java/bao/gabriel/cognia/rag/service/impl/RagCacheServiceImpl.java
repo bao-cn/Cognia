@@ -392,7 +392,7 @@ public class RagCacheServiceImpl implements RagCacheService {
                         node.path("embeddingModel").asText(null),
                         expirationTime,
                         expired,
-                        node.path("score").asDouble(0)));
+                        node.path("score").asDouble(0), null));
             }
             return chunks;
         } catch (Exception ex) {

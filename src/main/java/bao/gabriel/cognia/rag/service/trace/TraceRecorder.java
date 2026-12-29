@@ -85,12 +85,16 @@ public class TraceRecorder {
         section("error").put("message", message == null ? "" : message);
     }
 
+    public long relativeMillis(long nanos) {
+        return (nanos - this.startedNanos) / 1_000_000;
+    }
+
     /** Appends one stage entry with the elapsed time since its start. */
     public void stage(String name, long startedNanos, String status, String detail) {
         ObjectNode stage = stages.addObject();
         stage.put("name", name);
         stage.put("status", status);
-        stage.put("startMs", (startedNanos - this.startedNanos) / 1_000_000);
+        stage.put("startMs", relativeMillis(startedNanos));
         stage.put("durationMs", (System.nanoTime() - startedNanos) / 1_000_000);
         if (detail != null) {
             stage.put("detail", detail);

@@ -19,21 +19,13 @@ import java.time.LocalDateTime;
 @RequiredArgsConstructor
 public class ToolSettingServiceImpl implements ToolSettingService {
 
-    private static final long CACHE_TTL_MS = 10_000;
-
     private final ToolSettingMapper mapper;
     private final SecurityCryptoService cryptoService;
     private final SiteSettingService siteSettingService;
 
-    private volatile ToolSetting cached;
-    private volatile long cachedAt;
-
     @Override
     public ToolSetting getSetting() {
-        ToolSetting local = cached;
-        if (local != null && System.currentTimeMillis() - cachedAt < CACHE_TTL_MS) {
-            return local;
-        }
+        // Read the singleton on each policy check so revocations also reach other instances.
         ToolSetting setting = mapper.selectById(ToolSetting.SINGLETON_ID);
         if (setting == null) {
             setting = new ToolSetting();
@@ -44,8 +36,6 @@ public class ToolSettingServiceImpl implements ToolSettingService {
             setting.setUpdateTime(LocalDateTime.now());
             mapper.insert(setting);
         }
-        cached = setting;
-        cachedAt = System.currentTimeMillis();
         return setting;
     }
 
@@ -80,11 +70,18 @@ public class ToolSettingServiceImpl implements ToolSettingService {
         if (request.maxResults() != null) {
             setting.setMaxResults(request.maxResults());
         }
+        if (request.disabledTools() != null) {
+            var disabled = new java.util.TreeSet<>(request.disabledTools());
+            for (var name : disabled) {
+                if (!ToolSetting.NATIVE_TOOLS.contains(name) && !ToolSetting.MEMORY_TOOLS.contains(name) && !"rag_retrieve".equals(name) && !"rerank".equals(name))
+                    throw BusinessException.badRequest("未知工具 " + name);
+            }
+            setting.setDisabledTools(String.join(",", disabled));
+        }
+        if (request.agent() != null) setting.applyAgentSettings(request.agent());
         setting.setUpdatedBy(operatorId);
         setting.setUpdateTime(LocalDateTime.now());
         mapper.updateById(setting);
-        cached = setting;
-        cachedAt = System.currentTimeMillis();
         return toResponse(setting);
     }
 
@@ -106,7 +103,7 @@ public class ToolSettingServiceImpl implements ToolSettingService {
     private ToolSettingResponse toResponse(ToolSetting setting) {
         return new ToolSettingResponse(setting.webSearchEnabled(), setting.getWebSearchEndpoint(),
                 StringUtils.hasText(setting.getWebSearchApiKey()), setting.webFetchEnabled(),
-                setting.maxResultsOr(5),
+                setting.maxResultsOr(5), setting.disabledNames(), setting.agentSettings(),
                 setting.getUpdateTime() == null ? null : siteSettingService.formatDateTime(setting.getUpdateTime()));
     }
 }

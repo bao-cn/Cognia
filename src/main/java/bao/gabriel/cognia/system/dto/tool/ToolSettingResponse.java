@@ -6,6 +6,8 @@ public record ToolSettingResponse(
         boolean webSearchApiKeyConfigured,
         boolean webFetchEnabled,
         int maxResults,
+        java.util.List<String> disabledTools,
+        AgentSettings agent,
         String updatedAt
 ) {
 }

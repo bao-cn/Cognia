@@ -1,55 +1,8 @@
 <template>
-  <DefineReasoningRow v-slot="{ id, text: reasoning, running }">
-    <TraceCollapsible :open="reasoningOpen[id] ?? running" @update:open="reasoningOpen[id] = $event">
-      <TraceCollapsibleTrigger>
-        <TraceLine :status="running ? 'running' : undefined">
-          <TraceIcon>
-            <LoaderCircleIcon v-if="running" class="animate-spin" />
-            <CircleCheckIcon v-else />
-          </TraceIcon>
-          <TraceTitle>{{ running ? 'Thinking' : 'Thought' }}</TraceTitle>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent class="whitespace-pre-wrap">
-        {{ reasoning }}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  </DefineReasoningRow>
-
-  <DefineToolRow v-slot="{ part, streaming }">
-    <TraceCollapsible v-if="part.state === 'output-available' || part.state === 'output-error'">
-      <TraceCollapsibleTrigger>
-        <TraceLine :status="part.state === 'output-error' ? 'error' : undefined">
-          <TraceIcon>
-            <TerminalIcon />
-          </TraceIcon>
-          <TraceTitle>
-            {{ part.state === 'output-error' ? 'Failed to run' : 'Ran' }} {{ part.input.command }}
-          </TraceTitle>
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <CodeBlock size="sm">
-          <CodeBlockContent wrap class="max-h-64">
-            {{ part.state === 'output-error' ? part.errorText : part.output?.stdout }}
-          </CodeBlockContent>
-        </CodeBlock>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-    <TraceLine v-else :status="streaming ? 'running' : 'error'">
-      <TraceIcon>
-        <TerminalIcon />
-      </TraceIcon>
-      <TraceTitle>
-        {{ streaming ? 'Running' : 'Failed to run' }} {{ part.input.command }}
-      </TraceTitle>
-    </TraceLine>
-  </DefineToolRow>
-
   <MessageScrollerProvider auto-scroll>
     <div
       ref="chatRoot"
-      class="relative flex h-[calc(98dvh-var(--header-height))] min-h-0 w-full flex-col overflow-hidden [[data-slot=preview]:has(&)]:bg-background [[data-slot=preview]:has(&)>div]:p-0!"
+      class="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden"
       @dragenter.prevent="onDragEnter" @dragover.prevent="onDragOver"
       @dragleave.prevent="onDragLeave" @drop.prevent="onDrop">
       <div v-if="dragActive" class="pointer-events-none absolute inset-3 z-50 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary/60 bg-background/85 backdrop-blur-sm">
@@ -71,7 +24,7 @@
               </EmptyMedia>
               <EmptyTitle>准备好问点什么了吗？</EmptyTitle>
               <EmptyDescription>
-                输入@，选择一个你的知识库频道，再向我提问
+                {{ capabilities.retrievalAvailable === false ? '输入 / 使用技能' : '输入 @ 选择知识库，输入 / 使用技能' }}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -84,20 +37,26 @@
                     <Message align="end">
                       <MessageContent>
                         <Bubble align="end" variant="muted">
-                          <BubbleContent>{{ getMessageText(message) }}</BubbleContent>
+                          <BubbleContent data-chat-text>
+                            <template v-for="(piece, i) in splitDraft(getMessageText(message), message.metrics?.skillRefs)" :key="i">
+                              <template v-if="typeof piece === 'string'">{{ piece }}</template>
+                              <Badge v-else variant="secondary" class="mx-0.5 max-w-full align-baseline" data-i18n-skip>
+                                <span class="truncate">/{{ piece.name }}</span>
+                              </Badge>
+                            </template>
+                          </BubbleContent>
                         </Bubble>
-                        <div v-if="message.attachments?.length" class="mt-1 flex flex-wrap justify-end gap-1">
-                          <template v-for="attachment in message.attachments" :key="attachment.name">
-                            <img v-if="attachment.kind === 'IMAGE' && attachment.url" :src="attachment.url"
-                              :alt="attachment.name"
-                              class="size-24 cursor-zoom-in rounded-lg border object-cover"
-                              @click="openImageUrl(attachment.url)">
-                            <Badge v-else variant="outline" class="max-w-56 gap-1 text-[11px]">
-                              <FileTextIcon class="size-3 shrink-0" />
-                              <span class="truncate">{{ attachment.name }}</span>
-                            </Badge>
-                          </template>
-                        </div>
+                        <AttachmentGroup v-if="message.attachments?.length" class="flex-wrap justify-end">
+                          <Attachment v-for="(file, i) in message.attachments" :key="i" size="sm" class="max-w-64">
+                            <AttachmentTrigger v-if="file.kind === 'IMAGE' && file.url" type="button" :aria-label="'预览 ' + file.name"
+                              @click="showImage(resourceUrl(file.url), file.name)" />
+                            <AttachmentMedia :variant="file.kind === 'IMAGE' && file.url ? 'image' : 'icon'">
+                              <img v-if="file.kind === 'IMAGE' && file.url" :src="resourceUrl(file.url)" :alt="file.name" />
+                              <FileTextIcon v-else />
+                            </AttachmentMedia>
+                            <AttachmentContent><AttachmentTitle data-i18n-skip>{{ file.name }}</AttachmentTitle></AttachmentContent>
+                          </Attachment>
+                        </AttachmentGroup>
                         <MessageFooter class="mt-1 gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100">
                           <TooltipProvider :delay-duration="150">
                             <Tooltip>
@@ -124,21 +83,21 @@
                   <MessageScrollerItem v-else :message-id="message.id">
                     <Message>
                       <MessageContent class="gap-3">
-                        <Trace v-if="getSteps(message).length > 0">
-                          <template v-for="(part, index) in getSteps(message)" :key="index">
-                            <ReasoningRow v-if="part.type === 'reasoning'" :id="`${message.id}-${index}`"
-                              :text="part.text" :running="part.state === 'streaming'" />
-                            <ToolRow v-else :part="part" :streaming="busy && message === messages.at(-1)" />
-                          </template>
-                        </Trace>
-                        <CitationMarkdown
-                          v-if="message.role === 'assistant'"
-                          :text="getMessageText(message)"
-                          :citations="message.citations"
-                          :streaming="busy && message === messages.at(-1)"
-                          @cite="index => scrollToCitation(message, index)"
-                        />
-                        <Markdown v-else :text="getMessageText(message)" :streaming="busy && message === messages.at(-1)" />
+                        <AgentTrace :steps="getSteps(message)" :notice="message.progress?.notice || message.metrics?.execution?.notice" :awaiting="message === messages.at(-1) ? approval?.name : undefined"
+                          :finalizing="!!agentTurn?.finalizing && message === messages.at(-1) && !message.error && !message.parts.some(part => part.type === 'text' || part.type === 'reasoning')"
+                          :planning="!!agentTurn && !message.error && !agentTurn.finalizing && message === messages.at(-1) && !message.parts.some(runningTool)" />
+                        <div data-chat-text>
+                          <CitationMarkdown
+                            :text="getMessageText(message)"
+                            :downloads="message.downloads"
+                            :account="workspaces.account"
+                            :citations="message.citations"
+                            :streaming="busy && message === messages.at(-1)"
+                            @cite="index => scrollToCitation(message, index)"
+                          />
+                        </div>
+                        <p v-if="message.error" role="alert" data-chat-text data-agent-error
+                          class="whitespace-pre-wrap text-sm text-destructive [overflow-wrap:anywhere]">{{ message.error }}</p>
                         <MessageCitations
                           v-if="message.role === 'assistant' && message.citations?.length && !(busy && message === messages.at(-1))"
                           :message-id="message.id"
@@ -146,6 +105,10 @@
                           :reveal-index="message.revealIndex"
                           @preview="openCitationPreview"
                         />
+                        <div v-if="message.downloads?.length && !(busy && message === messages.at(-1))"
+                          class="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-2">
+                          <AgentOutputFile v-for="file in message.downloads" :key="file.id" :file="file" :account="workspaces.account" />
+                        </div>
                         <MessageFooter
                           v-if="!(busy && message === messages.at(-1))"
                           class="mt-1 gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100"
@@ -205,14 +168,14 @@
                               </TooltipTrigger>
                               <TooltipContent>重新生成</TooltipContent>
                             </Tooltip>
-                            <Tooltip v-if="message.traceId && canDebug">
+                            <Tooltip v-if="message.timeline || (message.traceId && canDebug)">
                               <TooltipTrigger as-child>
                                 <Button type="button" variant="ghost" size="icon-xs" aria-label="查看链路"
-                                  @click="debugStore.showTrace(message.traceId!)">
+                                  @click="message.timeline ? debugStore.showLocal(message.timeline) : debugStore.showTrace(message.traceId!)">
                                   <ActivityIcon />
                                 </Button>
                               </TooltipTrigger>
-                              <TooltipContent>查看开发链路</TooltipContent>
+                              <TooltipContent>{{ message.timeline ? '查看执行详情' : '查看开发链路' }}</TooltipContent>
                             </Tooltip>
                           </TooltipProvider>
                         </MessageFooter>
@@ -236,8 +199,14 @@
           </div>
           <div v-if="archived"
             class="mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-            <span>该对话已归档，恢复后才能继续对话。</span>
-            <Button variant="outline" size="sm" class="h-7" @click="restoreArchived">恢复对话</Button>
+            <template v-if="workspaceArchived">
+              <span>工作空间已归档，恢复后才能继续对话。</span>
+              <Button variant="outline" size="sm" class="h-7" @click="workspaces.setArchived(workspaces.conversationSpace, false)">恢复工作空间</Button>
+            </template>
+            <template v-else>
+              <span>该对话已归档，恢复后才能继续对话。</span>
+              <Button variant="outline" size="sm" class="h-7" @click="restoreArchived">恢复对话</Button>
+            </template>
           </div>
           <div v-if="!canUseChat" class="mx-auto mb-2 w-full max-w-3xl rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
             当前角色没有发起对话的权限，只能查看历史对话。
@@ -247,9 +216,17 @@
             <span>正在编辑第 {{ editingIndex + 1 }} 条消息，发送后将重新生成后续回答</span>
             <button type="button" class="rounded p-0.5 hover:bg-primary/10" @click="cancelEdit">取消</button>
           </div>
+          <AgentApproval v-if="approval" :key="approval.id" :request="approval" @decide="approve" />
+          <AgentGuidance v-if="busy && !agentTurn && attached" :items="attached.queued" finalizing class="mb-2"
+            @remove="attached.queued.splice($event, 1)" />
+          <template v-if="agentTurn">
+            <AgentGuidance :items="agentTurn.pending" :finalizing="agentTurn.finalizing" class="mb-2"
+              @remove="agentTurn?.pending.splice($event, 1)" />
+            <AgentGuidance :items="agentTurn.accepted" applied class="mb-2" />
+          </template>
           <form ref="formRef" class="group relative w-full" @submit.prevent="onSubmit()">
             <Button
-              v-if="hasTrayContent && !mentionOpen"
+              v-if="hasTrayContent && !commandTrigger && !agentTurn"
               type="button"
               variant="ghost"
               class="absolute right-2.5 top-2 z-20 flex size-7 items-center justify-center rounded-full opacity-0 transition-all group-hover:opacity-100 focus-visible:opacity-100"
@@ -265,9 +242,12 @@
                 data-composer-tray
                 class="absolute inset-x-0 bottom-full z-0 -mb-3.5 composer-tray-surface rounded-t-2xl px-3 pb-7 pt-3">
                 <div class="flex max-h-[32vh] flex-col gap-2 overflow-y-auto">
-                  <div v-if="temporary || (webSearchEnabled && capabilities.webSearchAvailable)" class="flex flex-wrap items-center gap-2">
-                    <Badge v-if="temporary" variant="outline" class="gap-1"><SparklesIcon class="size-3" />临时对话 · 关闭后不保存</Badge>
-                    <Badge v-if="webSearchEnabled && capabilities.webSearchAvailable" variant="secondary" class="gap-1">
+                  <div v-if="draftWorkspace || temporary || showSearchBadge" class="flex flex-wrap items-center gap-2">
+                    <Badge v-if="draftWorkspace" variant="secondary" class="max-w-full gap-1" data-draft-workspace>
+                      <FolderIcon class="size-3 shrink-0" /><span class="truncate" data-i18n-skip>{{ draftWorkspace }}</span>
+                    </Badge>
+                    <Badge v-if="temporary" variant="outline" class="gap-1"><SparklesIcon class="size-3" />{{ supportsAgent ? '默认工作空间 · ' : '' }}临时对话 · 关闭后不保存</Badge>
+                    <Badge v-if="showSearchBadge" variant="secondary" class="gap-1">
                       <GlobeIcon class="size-3" />联网搜索已开启
                     </Badge>
                   </div>
@@ -279,66 +259,41 @@
                       </button>
                     </Badge>
                   </div>
-                  <div v-if="chatAttachments.length || uploadingAttachment" class="flex flex-wrap gap-2">
-                    <div v-for="(attachment, index) in chatAttachments" :key="`${attachment.name}-${index}`"
-                      class="flex max-w-64 items-center gap-2 rounded-xl border bg-background p-1.5 pr-2">
-                      <img v-if="attachment.type === 'IMAGE' && imagePreview(index)" :src="imagePreview(index)"
-                        :alt="attachment.name" class="size-9 cursor-zoom-in rounded-md object-cover"
-                        @click="openImagePreview(index)">
-                      <div v-else class="flex size-9 items-center justify-center rounded-md bg-background">
-                        <FileTextIcon class="size-4 text-muted-foreground" />
-                      </div>
-                      <div class="min-w-0">
-                        <p class="truncate text-xs font-medium">{{ attachment.name }}</p>
-                        <p class="text-[10px] text-muted-foreground">
-                          {{ attachment.type === 'IMAGE' ? '图片' : '已解析文本' }}
-                        </p>
-                      </div>
-                      <button type="button" class="ml-1 text-muted-foreground hover:text-foreground"
-                        :aria-label="`移除 ${attachment.name}`" @click="removeAttachment(index)">
-                        <XIcon class="size-3.5" />
-                      </button>
-                    </div>
-                    <div v-if="uploadingAttachment" class="flex items-center gap-2 rounded-xl border bg-background px-3 text-xs text-muted-foreground">
-                      <LoaderCircleIcon class="size-3.5 animate-spin" />解析中…
-                    </div>
-                  </div>
                 </div>
               </div>
             </Transition>
-            <div v-if="mentionOpen"
-              class="absolute bottom-full left-3 z-50 mb-2 w-80 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg">
-              <div class="flex items-center justify-between border-b px-3 py-2">
-                <span class="text-xs font-medium text-muted-foreground">选择知识库频道</span>
-                <span class="text-[11px] text-muted-foreground">Tab 多选</span>
-              </div>
-              <div class="max-h-60 overflow-y-auto p-1">
-                <p v-if="mentionItems.length === 0" class="px-3 py-5 text-center text-xs text-muted-foreground">
-                  没有匹配的频道
-                </p>
-                <button v-for="(channel, index) in mentionItems" :key="channel.id" type="button"
-                  class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm"
-                  :class="index === mentionIndex ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'"
-                  @mouseenter="mentionIndex = index" @mousedown.prevent="selectMention(channel, false)">
-                  <span class="flex size-4 shrink-0 items-center justify-center rounded border"
-                    :class="channelIds.includes(channel.id) ? 'border-primary bg-primary text-primary-foreground' : ''">
-                    <CheckIcon v-if="channelIds.includes(channel.id)" class="size-3" />
-                  </span>
-                  <HashIcon class="size-3.5 shrink-0 text-muted-foreground" />
-                  <span class="truncate">{{ channel.name }}</span>
-                  <span class="ml-auto shrink-0 text-[11px] text-muted-foreground">{{ channel.ownerLabel }}</span>
-                </button>
-              </div>
-              <div class="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-                ↑↓ 选择 · Tab 多选 · Enter 完成 · Esc 关闭
-              </div>
-            </div>
+            <ChatCommands v-if="commandTrigger" :key="commandTrigger" ref="commands"
+              :trigger="commandTrigger" :query="commandQuery" :loading="commandTrigger === '@' ? loadingChannels : loadingSkills"
+              :skills="skills" :selected="draft.skills.map(skill => skill.id)" :channels="availableChannels" :channel-ids="channelIds"
+              @pick="applyCommand" @channel="selectMention" @close="commandTrigger = null" />
             <InputGroup class="relative z-10 rounded-3xl bg-background dark:bg-background">
-              <InputGroupTextarea ref="textareaRef" v-model="text" :disabled="archived || !canUseChat" :placeholder="canUseChat ? 'Ask the agent...' : '当前角色没有发起对话的权限'" aria-label="Message" class="max-h-40 min-h-14 overflow-y-auto"
-                @input="onComposerInput" @keydown="onKeydown" @blur="onComposerBlur" @paste="onComposerPaste" />
-              <InputGroupAddon align="block-end" class="pt-1">
+              <InputGroupAddon v-if="chatAttachments.length || uploadingAttachment" align="block-start" class="px-3 pt-2 pb-0">
+                <AttachmentGroup class="w-full">
+                  <Attachment v-for="(file, index) in chatAttachments" :key="index" size="sm" class="max-w-64">
+                    <AttachmentTrigger v-if="file.type === 'IMAGE' && imagePreview(index)" type="button" :aria-label="'预览 ' + file.name"
+                      @click="openImagePreview(index)" />
+                    <AttachmentMedia :variant="file.type === 'IMAGE' && imagePreview(index) ? 'image' : 'icon'">
+                      <img v-if="file.type === 'IMAGE' && imagePreview(index)" :src="resourceUrl(imagePreview(index))" :alt="file.name" />
+                      <FileTextIcon v-else />
+                    </AttachmentMedia>
+                    <AttachmentContent>
+                      <AttachmentTitle data-i18n-skip>{{ file.name }}</AttachmentTitle>
+                      <AttachmentDescription>{{ file.type === 'IMAGE' ? '图片' : '已解析文本' }}</AttachmentDescription>
+                    </AttachmentContent>
+                    <AttachmentActions>
+                      <AttachmentAction type="button" :aria-label="'移除 ' + file.name" @click="removeAttachment(index)"><XIcon /></AttachmentAction>
+                    </AttachmentActions>
+                  </Attachment>
+                  <Attachment v-if="uploadingAttachment" size="sm" state="processing">
+                    <AttachmentMedia><Spinner /></AttachmentMedia><AttachmentTitle>解析中…</AttachmentTitle>
+                  </Attachment>
+                </AttachmentGroup>
+              </InputGroupAddon>
+              <SkillComposer ref="composer" v-model="draft" :disabled="archived || !canUseChat" :placeholder="canUseChat ? (agentTurn ? '继续输入补充要求，按 Enter 发送…' : agentEnabled ? '描述任务，/ 选择技能或工作空间…' : '输入问题，/ 选择技能…') : '当前角色没有发起对话的权限'"
+                @cursor="onComposerInput" @keydown="onKeydown" @blur="onComposerBlur" @paste="onComposerPaste" />
+              <InputGroupAddon align="block-end" class="flex-wrap gap-1 pt-1">
                 <InputGroupButton type="button" size="icon-sm" variant="outline" class="rounded-full"
-                  aria-label="上传附件" :disabled="!supportsAttachments || uploadingAttachment"
+                  aria-label="上传附件" :disabled="busy || !supportsAttachments || uploadingAttachment"
                   :title="supportsAttachments ? '上传图片或文档' : '当前模型不支持文件上传'"
                   @click="attachmentInput?.click()">
                   <LoaderCircleIcon v-if="uploadingAttachment" class="animate-spin" />
@@ -347,11 +302,23 @@
                 <input ref="attachmentInput" type="file" multiple class="hidden"
                   accept="image/jpeg,image/gif,image/png,image/webp,.pdf,.docx,.xlsx,.pptx,.txt,.md,.markdown,.csv,.json,.html,.htm"
                   @change="onAttachmentInput">
-                <InputGroupButton v-if="capabilities.allowUserWebSearch" type="button" size="sm" variant="ghost"
+                <Select v-if="supportsAgent && workspaces.conversationSpace === 'default' && !loadingConversation" v-model="mode" :disabled="busy">
+                  <SelectTrigger aria-label="对话模式" size="sm" class="gap-1.5 rounded-full border-0 bg-transparent px-2.5 py-0 text-sm font-medium shadow-none hover:bg-accent dark:bg-transparent dark:hover:bg-accent [&_svg]:text-current!">
+                    <DatabaseIcon v-if="mode === 'retrieve'" class="size-4" />
+                    <SparklesIcon v-else class="size-4" />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent side="top" align="start" position="popper">
+                    <SelectItem value="retrieve">检索</SelectItem>
+                    <SelectItem value="research">研究</SelectItem>
+                  </SelectContent>
+                </Select>
+                <AgentPermissionMenu v-if="agentEnabled" :key="conversationId ?? route.fullPath" v-model="approvalMode" :running="!!agentTurn" :disabled="!agentTurn && (busy || workspaces.unavailable)" />
+                <InputGroupButton v-if="capabilities.allowUserWebSearch && !automaticSearch" type="button" size="sm" variant="ghost"
                   class="rounded-full" :aria-pressed="webSearch" @click="webSearch = !webSearch">
                   <GlobeIcon class="size-4" />联网搜索
                 </InputGroupButton>
-                <Popover v-model:open="channelPickerOpen">
+                <Popover v-if="capabilities.retrievalAvailable !== false" v-model:open="channelPickerOpen">
                   <PopoverTrigger as-child>
                     <InputGroupButton size="sm" variant="ghost" class="rounded-full" aria-label="选择知识库频道">
                       <DatabaseIcon class="size-4" />
@@ -387,142 +354,21 @@
                   </PopoverContent>
                 </Popover>
                 <div class="flex-1"></div>
-                <DropdownMenu v-if="currentModel">
-                  <DropdownMenuTrigger as-child>
-                    <InputGroupButton size="sm" variant="ghost"
-                      :aria-label="`Model: ${currentModel.name}${currentModel.thinking ? `, effort: ${currentEffort.name}` : ''}`"
-                      class="ml-auto max-w-[min(46vw,22rem)] rounded-full">
-                      <span class="truncate text-foreground">{{ currentModel.name }}</span>
-                      <span v-if="currentModel.thinking" class="shrink-0 text-foreground/50">{{ currentEffort.name }}</span>
-                      <ChevronDownIcon class="shrink-0" />
-                    </InputGroupButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="top" align="start" class="w-64">
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        <span class="w-16 shrink-0 text-muted-foreground">模型</span>
-                        <span class="min-w-0 flex-1 truncate">{{ currentModel.name }}</span>
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent class="w-64">
-                        <DropdownMenuRadioGroup v-model="model">
-                          <template v-for="(provider, index) in providers" :key="provider.name">
-                            <DropdownMenuSeparator v-if="index > 0" />
-                            <DropdownMenuGroup>
-                              <DropdownMenuLabel>{{ provider.name }}</DropdownMenuLabel>
-                              <DropdownMenuRadioItem v-for="item in provider.models" :key="item.id" :value="String(item.id)">
-                                {{ item.name }}
-                              </DropdownMenuRadioItem>
-                            </DropdownMenuGroup>
-                          </template>
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    <DropdownMenuSub v-if="currentModel.thinking">
-                      <DropdownMenuSubTrigger>
-                        <span class="w-16 shrink-0 text-muted-foreground">推理等级</span>
-                        <span class="min-w-0 flex-1 truncate">{{ currentEffort.name }}</span>
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent class="w-44">
-                        <DropdownMenuRadioGroup v-model="effort">
-                          <DropdownMenuRadioItem v-for="item in efforts" :key="item.id" :value="item.id">
-                            {{ item.name }}
-                          </DropdownMenuRadioItem>
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <InputGroupButton type="submit" variant="default" size="icon-sm" :disabled="!canSend"
-                  class="ml-auto rounded-full">
-                  <ArrowUpIcon />
-                  <span class="sr-only">Send</span>
+                <ModelEffortPicker v-if="currentModel" v-model="model" v-model:effort="effort"
+                  :current="currentModel" :models="availableModels" :disabled="busy" />
+                <InputGroupButton :type="showStop ? 'button' : 'submit'" variant="default" size="icon-sm"
+                  class="ml-auto rounded-full" :disabled="!busy && !canSend"
+                  :aria-label="showStop ? '停止生成' : agentTurn ? '发送引导' : '发送'"
+                  @click="showStop && stopTurn()">
+                  <SquareIcon v-if="showStop" class="size-3.5 fill-current" />
+                  <ArrowUpIcon v-else />
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
           </form>
-          <div v-if="usageInfo || contextInfo"
-            class="flex items-center justify-center gap-1 px-3 pt-1.5 text-[11px] text-muted-foreground">
-            <TooltipProvider>
-              <Tooltip v-if="outlineRounds.length">
-                <TooltipTrigger as-child>
-                  <Button variant="ghost" size="xs" class="h-7 rounded-full px-2.5 font-normal text-muted-foreground hover:bg-muted/60 dark:hover:bg-muted/40 hover:text-foreground">
-                    <ActivityIcon class="size-3.5" />
-                    <span class="text-foreground/80">{{ roundCount }} 轮 · {{ stepCount }} 步</span>
-                    <span v-if="lastTps" class="text-foreground/70">· {{ lastTps }} tok/s</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" :arrow="false" class="max-w-none border bg-popover p-3 text-xs text-popover-foreground shadow-xl">
-                  <div class="mb-2 flex w-60 items-center justify-between border-b pb-2">
-                    <span class="flex items-center gap-1.5 font-medium text-foreground"><ActivityIcon class="size-3.5" />会话统计</span>
-                    <span class="text-muted-foreground">{{ roundCount }} 轮 {{ stepCount }} 步</span>
-                  </div>
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">模型用时</span><span>{{ formatDuration(turnDurationMs) }}</span></div>
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">工具调用用时</span><span>{{ formatDuration(turnToolMs) }}</span></div>
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">首 token 平均（TTFT）</span><span>{{ formatDuration(turnTtftMs) }}</span></div>
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">输出速度（TPS）</span><span>{{ lastTps ? `${lastTps} tok/s` : '—' }}</span></div>
-                  </div>
-                </TooltipContent>
-              </Tooltip>
-
-              <Tooltip v-if="usageInfo">
-                <TooltipTrigger as-child>
-                  <Button variant="ghost" size="xs" class="h-7 rounded-full px-2.5 font-normal text-muted-foreground hover:bg-muted/60 dark:hover:bg-muted/40 hover:text-foreground">
-                    <DatabaseIcon class="size-3.5" />
-                    <span class="text-foreground/80">{{ formatCompact(tokenTotal) }} tok</span>
-                    <span class="text-foreground/70">· 缓存命中 {{ tokenCachePercent }}%</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" :arrow="false" class="max-w-none border bg-popover p-3 text-xs text-popover-foreground shadow-xl">
-                  <div class="mb-2 flex w-64 items-center justify-between border-b pb-2">
-                    <span class="flex items-center gap-1.5 font-medium text-foreground"><DatabaseIcon class="size-3.5" />Token 用量</span>
-                    <span class="font-medium text-foreground">{{ usageInfo.promptTokens + usageInfo.completionTokens }} tok</span>
-                  </div>
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">缓存命中</span><span>{{ tokenCachePercent }}%</span></div>
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">未缓存输入</span><span>{{ usageInfo.cacheMissTokens.toLocaleString() }} tok</span></div>
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">缓存读取</span><span>{{ usageInfo.cacheHitTokens.toLocaleString() }} tok</span></div>
-                    <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">输出</span><span>{{ usageInfo.completionTokens.toLocaleString() }} tok</span></div>
-                  </div>
-                </TooltipContent>
-              </Tooltip>
-
-              <Tooltip v-if="contextInfo">
-                <TooltipTrigger as-child>
-                  <Button variant="ghost" size="xs" class="h-7 rounded-full px-2.5 font-normal text-muted-foreground hover:bg-muted/60 dark:hover:bg-muted/40 hover:text-foreground">
-                    <div class="relative size-4">
-                      <svg viewBox="0 0 20 20" class="size-4 -rotate-90">
-                        <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.5" class="text-foreground/40" />
-                        <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.5"
-                          stroke-linecap="round" class="text-primary transition-[stroke-dashoffset] duration-300"
-                          :stroke-dasharray="ringLength" :stroke-dashoffset="contextRingOffset" />
-                      </svg>
-                    </div>
-                    <span class="text-foreground/80">{{ contextPercent }}%</span>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" :arrow="false" class="max-w-none border bg-popover p-3 text-xs text-popover-foreground shadow-xl">
-                  <div class="w-64">
-                    <div class="mb-2 flex items-center justify-between border-b pb-2">
-                      <span>上下文已用 <strong class="font-semibold text-foreground">{{ contextPercent }}%</strong></span>
-                      <span class="font-mono text-[11px]">~{{ formatCompact(contextInfo.usedTokens) }} / {{ formatCompact(contextInfo.maxTokens) }}</span>
-                    </div>
-                    <div class="mb-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                      <div class="h-full rounded-full bg-primary transition-[width] duration-300" :style="{ width: `${contextPercent}%` }" />
-                    </div>
-                    <div class="space-y-1.5">
-                      <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">已用</span><span>{{ contextInfo.usedTokens.toLocaleString() }} tok</span></div>
-                      <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">剩余</span><span>{{ Math.max(0, contextInfo.maxTokens - contextInfo.usedTokens).toLocaleString() }} tok</span></div>
-                      <div class="flex items-center justify-between gap-6"><span class="text-muted-foreground">压缩阈值</span><span>{{ contextInfo.compressionThreshold ?? 80 }}%</span></div>
-                    </div>
-                    <p class="mt-2 border-t pt-2 text-[11px] text-muted-foreground">
-                      {{ contextInfo.compressed ? '已压缩历史对话' : '未触发压缩' }}<span v-if="contextInfo.droppedMessages"> · 裁剪 {{ contextInfo.droppedMessages }} 条</span>
-                    </p>
-                  </div>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
+          <ChatMetrics :rounds="outlineRounds.length"
+            :progress="busy ? messages.at(-1)?.progress : undefined"
+            :steps="stepCount" :metrics="messages.at(-1)?.metrics" />
         </div>
       </div>
       <ConversationOutline
@@ -536,32 +382,26 @@
     </div>
   </MessageScrollerProvider>
 
-    <Dialog v-model:open="imagePreviewOpen">
-      <DialogContent class="max-w-4xl p-2">
-        <DialogTitle class="sr-only">图片预览</DialogTitle>
-        <img v-if="imagePreviewUrl" :src="imagePreviewUrl" alt="图片预览"
-          class="mx-auto max-h-[78vh] w-auto rounded-md object-contain">
-      </DialogContent>
-    </Dialog>
     <CitationPreviewDialog v-model:open="citationPreviewOpen" :source="citationPreviewSource" />
   </template>
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import {
   ActivityIcon,
+  SquareIcon,
   ArrowUpIcon,
   SparklesIcon,
   CheckIcon,
-  CircleCheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   DatabaseIcon,
   GlobeIcon,
+  FolderIcon,
   HashIcon,
   LoaderCircleIcon,
   MessageCircleDashedIcon,
   PaperclipIcon,
   FileTextIcon,
-  TerminalIcon,
   CopyIcon,
   PencilIcon,
   GitBranchIcon,
@@ -571,30 +411,16 @@ import {
   ThumbsUpIcon,
   XIcon,
 } from '@lucide/vue'
-import { createReusableTemplate } from '@vueuse/core'
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { useRoute, useRouter } from 'vue-router'
 import { useChatStore } from '@/stores/chat'
 import { useDebugStore } from '@/stores/debug'
 import { useUserStore } from '@/stores/user'
-import Markdown from '@/components/Markdown.vue'
 import ConversationOutline from '@/components/ConversationOutline.vue'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
-import { CodeBlock, CodeBlockContent } from '@/components/ui/code-block'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import ModelEffortPicker from '@/components/ModelEffortPicker.vue'
+import { defaultEffort } from '@/lib/model-effort'
 import {
   Empty,
   EmptyDescription,
@@ -606,10 +432,9 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
-  InputGroupTextarea,
 } from '@/components/ui/input-group'
 import { Message, MessageContent, MessageFooter } from '@/components/ui/message'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { showImage } from '@/lib/image-preview'
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -618,52 +443,41 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from '@/components/ui/trace'
+import AgentOutputFile from '@/components/AgentOutputFile.vue'
+import AgentApproval from '@/components/AgentApproval.vue'
+import AgentPermissionMenu from '@/components/AgentPermissionMenu.vue'
+import type { ApprovalMode } from '../../electron/policy'
+import { getMessageText, useChatTasks, type ChatTask, type ChatMessage, type ChatPart } from '@/stores/chat-tasks'
+import { Attachment, AttachmentActions, AttachmentAction, AttachmentMedia, AttachmentContent, AttachmentDescription,
+  AttachmentTrigger, AttachmentTitle, AttachmentGroup } from '@/components/ui/attachment'
+import { Spinner } from '@/components/ui/spinner'
+import ChatMetrics from '@/components/ChatMetrics.vue'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import ChatCommands, { type PickableChannel } from '@/components/ChatCommands.vue'
+import AgentTrace from '@/components/AgentTrace.vue'
+import AgentGuidance from '@/components/AgentGuidance.vue'
+import { restoreSteps, restoreTimeline } from '@/lib/agent-history'
+import type { AgentStep } from '@/components/agent-steps'
+import { useWorkspaces } from '@/stores/workspaces'
 import FlickeringGrid from '@/components/ui/flickering-grid/FlickeringGrid.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { supportsAgent, savedOutputs, localSkills } from '@/api/desktop-agent'
+import SkillComposer from '@/components/SkillComposer.vue'
+import { commandAt, plainDraft, splitDraft, trimDraft, type ComposerDraft } from '@/lib/inline-skills'
+import { skillApi } from '@/api/skills'
+import type { Skill } from '@/types/api'
 import { chatApi, channelApi, discoverApi, favoriteApi, profileApi } from '@/api'
-import type { ChatAttachmentPayload, ChatAttachmentResult, ChatCacheInfo, ChatContextInfo, ChatUsageInfo, CitationSource } from '@/api/chat'
+import type { ChatAttachmentPayload, ChatAttachmentResult, CitationSource } from '@/api/chat'
 import CitationMarkdown from '@/components/CitationMarkdown.vue'
 import CitationPreviewDialog from '@/components/CitationPreviewDialog.vue'
 import MessageCitations from '@/components/MessageCitations.vue'
 import type { ChannelCard, ChatCapabilities, ChatConversationDetail, PublicChatModel } from '@/types/api'
 
-// The parts of an agent turn, shaped like AI SDK UI message parts.
-type ChatPart
-  = | { type: 'reasoning', text: string, state: 'streaming' | 'done' }
-  | {
-    type: 'tool-runCommand'
-    toolCallId?: string
-    state: 'input-available' | 'output-available' | 'output-error'
-    input: { command: string }
-    output?: { stdout: string }
-    errorText?: string
-  }
-  | { type: 'text', text: string }
-
-interface ChatMessage {
-  id: string
-  serverId?: string
-  role: 'user' | 'assistant'
-  parts: ChatPart[]
-  attachments?: { name: string, kind: string, url?: string }[]
-  citations?: CitationSource[]
-  revealIndex?: number
-  favorited?: boolean
-  feedback?: 'LIKE' | 'DISLIKE' | null
-  traceId?: string
-}
+const tasks = useChatTasks()
+const attached = shallowRef<ChatTask>()
 
 const route = useRoute()
 const router = useRouter()
@@ -683,78 +497,122 @@ const messages = ref<ChatMessage[]>([])
 const chatRoot = ref<HTMLElement | null>(null)
 const activeRoundId = ref<string | undefined>()
 const conversationId = ref<string | null>(null)
-const status = ref<'ready' | 'submitted' | 'streaming'>('ready')
-const archived = ref(false)
+const conversationArchived = ref(false)
+const workspaceArchived = computed(() => workspaces.archivedIds.has(workspaces.conversationSpace))
+const archived = computed(() => conversationArchived.value || workspaceArchived.value)
 const editingIndex = ref<number | null>(null)
 const truncatedNotice = ref('')
 const citationPreviewOpen = ref(false)
 const citationPreviewSource = ref<CitationSource | null>(null)
+let temporaryKey: string | undefined
 const temporary = computed(() => route.name === 'ChatTemporary')
 const capabilities = ref<ChatCapabilities>({ webSearchEnabled: false, allowUserWebSearch: false, webSearchAvailable: false })
-const cacheInfo = ref<ChatCacheInfo | null>(null)
-const contextInfo = ref<ChatContextInfo | null>(null)
-const usageInfo = ref<ChatUsageInfo | null>(null)
-const turnStartedAt = ref(0)
-const turnFirstTokenAt = ref(0)
-const turnDurationMs = ref(0)
-const turnTtftMs = ref(0)
-const turnToolMs = ref(0)
-const toolStartedAt = new Map<string, number>()
-const webSearch = ref(Boolean(userStore.profile?.autoWebSearch))
-const draft = ref<string | null>(null)
+const defaultMode = supportsAgent ? 'research' : 'retrieve'
+const mode = ref<'research' | 'retrieve'>(defaultMode)
+const skills = ref<Skill[]>([])
+const composer = ref<InstanceType<typeof SkillComposer>>()
+const loadingSkills = ref(false)
+const workspaces = useWorkspaces()
+const space = computed(() => workspaces.space)
+const agentEnabled = computed(() => supportsAgent && (workspaces.conversationSpace !== 'default' || mode.value === 'research'))
+const commandTrigger = ref<'/' | '@' | null>(null)
+const commandQuery = ref('')
+const commands = ref<InstanceType<typeof ChatCommands>>()
+let commandStart = 0
+let commandEnd = 0
+const agentTurn = computed(() => attached.value?.agent)
+const draftMode = ref<ApprovalMode>()
+const approvalMode = computed({
+  get: () => attached.value?.mode ?? draftMode.value,
+  set: (value: ApprovalMode | undefined) => {
+    if (attached.value && value) attached.value.mode = value
+    else draftMode.value = value
+  },
+})
+const approval = computed(() => attached.value?.approval)
+function approve(allowed: boolean) {
+  if (attached.value) tasks.decide(attached.value, allowed)
+}
+function consumeCommand(keepOpen = false, skill?: Skill) {
+  if (!keepOpen) commandTrigger.value = null
+  composer.value?.replace(commandStart, commandEnd, skill)
+  commandEnd = commandStart
+  commandQuery.value = ''
+}
+
+function applyCommand(key: string, skill?: Skill) {
+  consumeCommand(false, skill)
+  if (key === 'clear') composer.value?.clearSkills()
+  else if (key === 'skills') return router.push('/skills')
+  else if (supportsAgent && key === 'workspace') workspaces.settingsOpen = true
+}
+let skillRequest = 0
+async function loadSkills(initialId?: string) {
+  const request = ++skillRequest
+  if (!canUseChat.value) return
+  loadingSkills.value = true
+  try {
+    const [remote, local] = await Promise.all([
+      skillApi.list().catch(e => { toast.error(e.message || '无法获取技能'); return [] }),
+      localSkills().catch(() => { toast.error('无法读取本机技能目录'); return [] }),
+    ])
+    const available = [...local, ...remote]
+    if (request !== skillRequest) return
+    skills.value = available.filter(skill => skill.enabled)
+    if (initialId) {
+      const skill = skills.value.find(item => item.id === initialId)
+      if (skill) composer.value?.insert(skill)
+      else toast.error('该技能已失效或尚未订阅')
+    }
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : '加载技能失败')
+  } finally { if (request === skillRequest) loadingSkills.value = false }
+}
+
+function stopTurn() {
+  if (attached.value) tasks.stop(attached.value)
+}
+
+function resetTools() {
+  attached.value = undefined
+  truncatedNotice.value = ''
+  draftMode.value = undefined
+  skillRequest++
+  loadingSkills.value = false
+  commandTrigger.value = null
+  workspaces.settingsOpen = false
+  mode.value = defaultMode
+}
+const automaticSearch = computed(() => !!userStore.profile?.autoWebSearch)
+const webSearch = ref(false)
+const localDraft = ref<ComposerDraft>(plainDraft())
+const draft = computed({
+  get: () => attached.value?.draft ?? localDraft.value,
+  set: (value: ComposerDraft) => {
+    if (attached.value) attached.value.draft = value
+    else localDraft.value = value
+  },
+})
 const formRef = ref<HTMLFormElement | null>(null)
 const trayRef = ref<HTMLElement | null>(null)
 const trayOpen = ref(false)
 const trayHeight = ref(0)
 let trayResizeObserver: ResizeObserver | null = null
-// Open state of each reasoning row, set once the person toggles it.
-const reasoningOpen = reactive<Record<string, boolean | undefined>>({})
-
-const busy = computed(() => status.value !== 'ready')
-const contextPercent = computed(() => Math.round(Math.max(0, Math.min(100, contextInfo.value?.percent ?? 0))))
-const ringLength = 2 * Math.PI * 8
-const contextRingOffset = computed(() => ringLength * (1 - contextPercent.value / 100))
-const roundCount = computed(() => outlineRounds.value.length)
-const stepCount = computed(() => messages.value.reduce((total, message) => total + message.parts.length, 0))
-const tokenTotal = computed(() => usageInfo.value ? usageInfo.value.promptTokens + usageInfo.value.completionTokens : 0)
-const tokenCachePercent = computed(() => {
-  const value = usageInfo.value
-  if (!value) return 0
-  const total = value.cacheHitTokens + value.cacheMissTokens
-  return total > 0 ? Math.round((value.cacheHitTokens / total) * 100) : 0
-})
-const lastTps = computed(() => {
-  if (!usageInfo.value || turnDurationMs.value <= 0)
-    return 0
-  return Math.round(usageInfo.value.completionTokens / (turnDurationMs.value / 1000))
-})
-function formatCompact(value: number): string {
-  if (!Number.isFinite(value) || value <= 0)
-    return '0'
-  if (value >= 1e9)
-    return `${(value / 1e9).toFixed(2).replace(/\.?0+$/, '')}B`
-  if (value >= 1e6)
-    return `${(value / 1e6).toFixed(1).replace(/\.0$/, '')}M`
-  if (value >= 1e3)
-    return `${(value / 1e3).toFixed(1).replace(/\.0$/, '')}K`
-  return String(Math.round(value))
-}
-function formatDuration(ms: number): string {
-  if (!ms || ms <= 0)
-    return '—'
-  if (ms >= 60000)
-    return `${Math.floor(ms / 60000)} 分 ${Math.round((ms % 60000) / 1000)} 秒`
-  return `${(ms / 1000).toFixed(1)} 秒`
-}
-const text = computed({
-  get: () => draft.value ?? '',
-  set: (value: string) => {
-    draft.value = value
-  },
-})
-const canSend = computed(() => canUseChat.value
+const busy = computed(() => !!attached.value)
+const stepCount = computed(() => messages.value.reduce((total, message) => {
+  const usage = message.metrics?.usage
+  const steps = usage?.toolSteps == null
+    ? message.parts.filter(part => part.type === 'tool').length
+    : usage.toolSteps + (usage.planning?.toolSteps ?? 0)
+  return total + steps
+}, 0))
+const text = computed(() => draft.value.text)
+const showStop = computed(() => busy.value && !text.value.trim())
+const loadingConversation = ref(false)
+const canSend = computed(() => canUseChat.value && !loadingConversation.value
+  && (!supportsAgent || (!!space.value && !workspaces.loading && !workspaces.moving))
   && (text.value.trim().length > 0 || chatAttachments.value.length > 0)
-  && !busy.value && !archived.value && !!currentModel.value)
+  && !busy.value && !loadingSkills.value && !uploadingAttachment.value && !archived.value && !!currentModel.value)
 
 const chatAttachments = ref<ChatAttachmentPayload[]>([])
 const attachmentPreviews = ref<ChatAttachmentResult[]>([])
@@ -766,20 +624,13 @@ const imagePreview = (index: number) => {
   const preview = attachmentPreviews.value[index]
   return preview?.kind === 'IMAGE' ? (preview.url || preview.dataUrl) : undefined
 }
-const imagePreviewOpen = ref(false)
-const imagePreviewUrl = ref('')
 function openImagePreview(index: number) {
   const url = imagePreview(index)
-  if (url)
-    openImageUrl(url)
-}
-
-function openImageUrl(url: string) {
-  imagePreviewUrl.value = url
-  imagePreviewOpen.value = true
+  if (url) showImage(resourceUrl(url), attachmentPreviews.value[index]?.name)
 }
 
 async function addFiles(files: FileList | File[]) {
+  if (busy.value) return
   if (!supportsAttachments.value) {
     toast.error('当前模型不支持文件上传，请选择支持图片输入的模型')
     return
@@ -791,6 +642,7 @@ async function addFiles(files: FileList | File[]) {
     toast.error('最多添加 6 个附件')
     return
   }
+  const origin = conversationLoadSeq
   uploadingAttachment.value = true
   try {
     for (const file of list) {
@@ -800,7 +652,8 @@ async function addFiles(files: FileList | File[]) {
         toast.error(`不支持的文件类型：${file.name}`)
         continue
       }
-      const result = await chatApi.uploadAttachment(file, conversationId.value)
+      const result = await chatApi.uploadAttachment(file, conversationId.value, temporary.value)
+      if (origin !== conversationLoadSeq) return
       const payload: ChatAttachmentPayload = result.kind === 'IMAGE'
         ? { type: 'IMAGE', name: result.name, mimeType: result.mimeType, dataUrl: result.dataUrl, url: result.url, key: result.key }
         : { type: 'TEXT', name: result.name, mimeType: result.mimeType, text: result.text }
@@ -874,7 +727,7 @@ async function restoreArchived() {
     return
   try {
     await chatApi.archiveConversation(conversationId.value, false)
-    archived.value = false
+    conversationArchived.value = false
     toast.success('对话已恢复')
     await chatStore.loadConversations()
   } catch (err: any) {
@@ -883,28 +736,40 @@ async function restoreArchived() {
 }
 
 async function onSubmit(options: { regenerate?: boolean } = {}) {
-  mentionOpen.value = false
-  cacheInfo.value = null
-  contextInfo.value = null
-  usageInfo.value = null
+  if (attached.value) {
+    const message = text.value.trim()
+    if (!message) return
+    if (attached.value.queued.join('').length + message.length > 6000)
+      return toast.error('待发送的补充要求最多 6000 字')
+    attached.value.queued.push(message)
+    draft.value = plainDraft()
+    return
+  }
+  commandTrigger.value = null
   if (!canUseChat.value) {
     toast.error('当前角色没有发起对话的权限')
     return
   }
-  if (!canSend.value || !currentModel.value)
-    return
+  if (!canSend.value || !currentModel.value) return
+  const submission = trimDraft(draft.value)
+  const skillRefs = submission.skills.map(ref => ({
+    ...ref, localInstructions: ref.id.startsWith('local-') ? skills.value.find(item => item.id === ref.id)?.instructions : undefined,
+  }))
+  if (skillRefs.some(ref => ref.id.startsWith('local-') && !ref.localInstructions))
+    return toast.error('本机技能不可用，请删除对应标签或重新选择')
   const pendingAttachments = [...chatAttachments.value]
   const pendingPreviews = [...attachmentPreviews.value]
-  const userMessage: ChatMessage = {
+  const userMessage = reactive<ChatMessage>({
     id: `user-${Date.now()}`,
     role: 'user',
-    parts: [{ type: 'text', text: text.value.trim() }],
+    parts: [{ type: 'text', text: submission.text }],
+    metrics: { skillRefs: submission.skills },
     attachments: pendingAttachments.map((item, index) => ({
       name: item.name,
       kind: item.type,
-      url: pendingPreviews[index]?.url,
+      url: pendingPreviews[index]?.url || pendingPreviews[index]?.dataUrl,
     })),
-  }
+  })
   const assistant = reactive<ChatMessage>({
     id: `assistant-${Date.now()}`,
     role: 'assistant',
@@ -923,190 +788,47 @@ async function onSubmit(options: { regenerate?: boolean } = {}) {
   messages.value.push(userMessage, assistant)
   chatAttachments.value = []
   attachmentPreviews.value = []
-  draft.value = ''
-  status.value = 'submitted'
+  draft.value = plainDraft()
   truncatedNotice.value = ''
-  let finished = false
-  turnStartedAt.value = performance.now()
-  turnFirstTokenAt.value = 0
-  turnDurationMs.value = 0
-  turnTtftMs.value = 0
-  turnToolMs.value = 0
-  toolStartedAt.clear()
-  try {
-    await chatApi.stream({
-      modelId: currentModel.value.id,
-      messages: history,
-      channelIds: channelIds.value.length ? channelIds.value : undefined,
-      effort: currentModel.value.thinking ? effort.value : undefined,
-      thinking: currentModel.value.thinking || undefined,
-      conversationId: temporary.value ? undefined : (conversationId.value || undefined),
-      temporary: temporary.value || undefined,
-      webSearch: capabilities.value.webSearchAvailable ? webSearch.value : undefined,
-      attachments: pendingAttachments.length ? pendingAttachments : undefined,
-      regenerate: options.regenerate || undefined,
-      editMessageIndex: editIndex ?? undefined,
-      debugTopK: debugStore.enabled ? debugStore.overrides.topK : undefined,
-      debugRerankEnabled: debugStore.enabled ? debugStore.overrides.rerankEnabled : undefined,
-      debugToolsEnabled: debugStore.enabled ? debugStore.overrides.toolsEnabled : undefined,
-    }, {
-      onStart: (data) => {
-        status.value = 'streaming'
-        if (!temporary.value && data.conversationId && !conversationId.value) {
-          conversationId.value = String(data.conversationId)
-          setActiveConversation(conversationId.value, chatStore.activeTitle)
-          void router.replace({ name: 'ChatConversation', params: { conversationId: conversationId.value } })
-        }
-      },
-      onCache: (data) => {
-        cacheInfo.value = data
-      },
-      onContext: (data) => {
-        contextInfo.value = data
-      },
-      onUsage: (data) => {
-        usageInfo.value = data
-      },
-      onCitations: (sources) => {
-        assistant.citations = sources
-      },
-      onTrace: (traceId) => {
-        assistant.traceId = traceId
-      },
-      onReasoning: (delta) => {
-        status.value = 'streaming'
-        if (!turnFirstTokenAt.value)
-          turnFirstTokenAt.value = performance.now()
-        let part = assistant.parts.find(item => item.type === 'reasoning') as Extract<ChatPart, { type: 'reasoning' }> | undefined
-        if (!part) {
-          part = { type: 'reasoning', text: '', state: 'streaming' }
-          assistant.parts.push(part)
-        }
-        part.text += delta
-      },
-      onText: (delta) => {
-        status.value = 'streaming'
-        if (!turnFirstTokenAt.value)
-          turnFirstTokenAt.value = performance.now()
-        let part = assistant.parts.find(item => item.type === 'text') as Extract<ChatPart, { type: 'text' }> | undefined
-        if (!part) {
-          part = { type: 'text', text: '' }
-          assistant.parts.push(part)
-        }
-        part.text += delta
-      },
-      onTool: (data) => {
-        status.value = 'streaming'
-        if (data.id && data.status === 'running') {
-          toolStartedAt.set(data.id, performance.now())
-        } else if (data.id && data.status === 'done') {
-          const started = toolStartedAt.get(data.id)
-          if (started) {
-            turnToolMs.value += Math.round(performance.now() - started)
-            toolStartedAt.delete(data.id)
-          }
-        }
-        let part = assistant.parts.find(item => item.type === 'tool-runCommand' && item.toolCallId === data.id) as ToolPart | undefined
-        if (!part) {
-          part = {
-            type: 'tool-runCommand',
-            toolCallId: data.id,
-            state: 'input-available',
-            input: { command: `${data.name} ${data.arguments ?? ''}`.trim() },
-          }
-          assistant.parts.push(part)
-        }
-        if (data.status === 'running') {
-          part.state = 'input-available'
-          part.input = { command: `${data.name} ${data.arguments ?? ''}`.trim() }
-        }
-        if (data.status === 'done') {
-          part.state = 'output-available'
-          part.output = { stdout: data.output ?? '' }
-        }
-      },
-      onDone: (data) => {
-        finished = true
-        turnDurationMs.value = Math.round(performance.now() - turnStartedAt.value)
-        turnTtftMs.value = turnFirstTokenAt.value > 0 ? Math.round(turnFirstTokenAt.value - turnStartedAt.value) : 0
-        if (data.assistantMessageId)
-          assistant.serverId = String(data.assistantMessageId)
-        refreshConversationTitle()
-        // The LLM title is generated asynchronously after the answer; poll a few times.
-        if (!temporary.value) {
-          for (const delay of [1500, 3500, 7000])
-            window.setTimeout(refreshConversationTitle, delay)
-        }
-      },
-      onError: (message) => {
-        finished = true
-        toast.error(message)
-        assistant.parts.push({ type: 'text', text: `\n\n> 请求失败：${message}` })
-      },
-      onTruncated: (message) => {
-        finished = true
-        status.value = 'ready'
-        truncatedNotice.value = message || '生成已停止，请重新尝试'
-        const index = messages.value.indexOf(assistant)
-        if (index >= 0)
-          messages.value.splice(index, 1)
-        toast.error(truncatedNotice.value)
-        void chatStore.loadConversations()
-      },
-    })
-  } catch (err: any) {
-    toast.error(err?.message || '聊天请求失败')
-    if (assistant.parts.length === 0)
-      assistant.parts.push({ type: 'text', text: `> 请求失败：${err?.message || '未知错误'}` })
-  } finally {
-    for (const part of assistant.parts) {
-      if (part.type === 'reasoning')
-        part.state = 'done'
-      if (part.type === 'tool-runCommand' && part.state === 'input-available')
-        part.state = 'output-error'
-    }
-    status.value = 'ready'
-    if (!finished && assistant.parts.length === 0)
-      assistant.parts.push({ type: 'text', text: '> 模型未返回内容' })
-  }
+  attached.value = tasks.start(messages.value, {
+    skillRefs: skillRefs.length ? skillRefs : undefined,
+    workspaceId: supportsAgent ? (temporary.value ? 'default' : workspaces.conversationSpace) : undefined,
+    modelId: currentModel.value.id,
+    messages: history,
+    channelIds: capabilities.value.retrievalAvailable !== false && channelIds.value.length ? channelIds.value : undefined,
+    effort: currentModel.value.thinking ? effort.value : undefined,
+    thinking: currentModel.value.thinking || undefined,
+    conversationId: temporary.value ? undefined : (conversationId.value || undefined),
+    temporary: temporary.value || undefined,
+    webSearch: capabilities.value.webSearchAvailable ? webSearchEnabled.value : undefined,
+    attachments: pendingAttachments.length ? pendingAttachments : undefined,
+    regenerate: options.regenerate || undefined,
+    editMessageIndex: editIndex ?? undefined,
+    debugTopK: debugStore.enabled ? debugStore.overrides.topK : undefined,
+    debugRerankEnabled: debugStore.enabled ? debugStore.overrides.rerankEnabled : undefined,
+    debugToolsEnabled: debugStore.enabled ? debugStore.overrides.toolsEnabled : undefined,
+  }, agentEnabled.value, draftMode.value, temporary.value && supportsAgent ? (temporaryKey ??= crypto.randomUUID()) : undefined)
 }
 
+// Never redirect the user back to a task they have already left.
+watch(() => attached.value?.id, id => {
+  if (!id || conversationId.value || route.name !== 'Chat' || !attached.value) return
+  conversationId.value = id
+  setActiveConversation(id, attached.value.title)
+  void router.replace({ name: 'ChatConversation', params: { conversationId: id } })
+}, { flush: 'sync' })
+watch(() => attached.value?.done, done => {
+  const task = attached.value
+  if (!done || !task) return
+  localDraft.value = task.draft
+  if (task.agent) draftMode.value = task.mode
+  truncatedNotice.value = task.truncated
+  attached.value = undefined
+}, { flush: 'sync' })
+
 function onKeydown(event: KeyboardEvent) {
-  if (mentionOpen.value) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      if (mentionItems.value.length)
-        mentionIndex.value = (mentionIndex.value + 1) % mentionItems.value.length
-      return
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (mentionItems.value.length)
-        mentionIndex.value = (mentionIndex.value - 1 + mentionItems.value.length) % mentionItems.value.length
-      return
-    }
-    if (event.key === 'Tab') {
-      event.preventDefault()
-      const channel = mentionItems.value[mentionIndex.value]
-      if (channel)
-        selectMention(channel, true)
-      return
-    }
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      const channel = mentionItems.value[mentionIndex.value]
-      if (channel)
-        selectMention(channel, false)
-      else
-        mentionOpen.value = false
-      return
-    }
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      mentionOpen.value = false
-      return
-    }
-  }
+  if (event.isComposing || event.keyCode === 229) return
+  if (commandTrigger.value && commands.value?.keydown(event)) return
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     formRef.value?.requestSubmit()
@@ -1123,12 +845,6 @@ function scrollToCitation(message: ChatMessage, index: number) {
 function openCitationPreview(source: CitationSource) {
   citationPreviewSource.value = source
   citationPreviewOpen.value = true
-}
-
-function getMessageText(message: ChatMessage) {
-  return message.parts
-    .map(part => (part.type === 'text' ? part.text : ''))
-    .join('')
 }
 
 const outlineRounds = computed(() => {
@@ -1198,42 +914,21 @@ watch(() => [messages.value.length, conversationId.value], () => {
   void bindScrollSpy()
 })
 
-type ToolPart = Extract<ChatPart, { type: 'tool-runCommand' }>
-
-const [DefineReasoningRow, ReasoningRow] = createReusableTemplate<{
-  id: string
-  text: string
-  running: boolean
-}>()
-const [DefineToolRow, ToolRow] = createReusableTemplate<{
-  part: ToolPart
-  streaming: boolean
-}>()
+function runningTool(part: ChatPart) {
+  return part.type === 'tool' && part.state === 'input-available'
+}
 
 function getSteps(message: ChatMessage) {
-  return message.parts.filter(
-    part => part.type === 'reasoning' || part.type === 'tool-runCommand',
-  ) as Exclude<ChatPart, { type: 'text' }>[]
+  return message.parts.filter((part): part is AgentStep => part.type !== 'text')
 }
 
 const availableModels = ref<PublicChatModel[]>([])
 const MODEL_STORAGE_KEY = 'cognia:chat-model'
 const model = ref(localStorage.getItem(MODEL_STORAGE_KEY) || '')
-const efforts = [
-  { id: 'low', name: 'Low' },
-  { id: 'medium', name: 'Medium' },
-  { id: 'high', name: 'High' },
-  { id: 'max', name: 'Max' },
-]
-const effort = ref(efforts[1]!.id)
-const providers = computed(() => {
-  const groups = new Map<string, PublicChatModel[]>()
-  for (const item of availableModels.value) {
-    if (!groups.has(item.provider))
-      groups.set(item.provider, [])
-    groups.get(item.provider)!.push(item)
-  }
-  return [...groups.entries()].map(([name, models]) => ({ name, models }))
+const selectedEfforts = reactive(new Map<string, string>())
+const effort = computed({
+  get: () => selectedEfforts.get(model.value) ?? defaultEffort(currentModel.value),
+  set: (value: string) => { selectedEfforts.set(model.value, value) },
 })
 const currentModel = computed(() => availableModels.value.find(item => String(item.id) === model.value))
 watch(model, (value) => {
@@ -1246,34 +941,29 @@ watch(() => currentModel.value?.id, () => {
     attachmentPreviews.value = []
   }
 })
-const currentEffort = computed(() => efforts.find(item => item.id === effort.value) ?? efforts[1]!)
 
-interface PickableChannel {
-  id: number
-  name: string
-  ownerLabel: string
-  embeddingReady: boolean
-}
-
+const loadingChannels = ref(true)
 const channelPickerOpen = ref(false)
 const availableChannels = ref<PickableChannel[]>([])
-const channelIds = ref<number[]>([])
+const channelIds = ref<string[]>([])
 const selectedChannels = computed(() =>
   availableChannels.value.filter(channel => channelIds.value.includes(channel.id)))
-const webSearchEnabled = computed(() => webSearch.value
+const webSearchEnabled = computed(() => automaticSearch.value || webSearch.value
   || (capabilities.value.webSearchAvailable && !capabilities.value.allowUserWebSearch))
-const hasTrayContent = computed(() => temporary.value
-  || (webSearchEnabled.value && capabilities.value.webSearchAvailable)
-  || selectedChannels.value.length > 0
-  || chatAttachments.value.length > 0
-  || uploadingAttachment.value)
-const trayVisible = computed(() => trayOpen.value && hasTrayContent.value && !mentionOpen.value)
+const showSearchBadge = computed(() => !automaticSearch.value && webSearchEnabled.value && capabilities.value.webSearchAvailable)
+const draftWorkspace = computed(() => supportsAgent && !temporary.value && !conversationId.value && !messages.value.length
+  ? space.value?.entries.find(entry => entry.id === workspaces.conversationSpace)?.name
+  : undefined)
+const hasTrayContent = computed(() => !!draftWorkspace.value || temporary.value
+  || showSearchBadge.value
+  || selectedChannels.value.length > 0)
+const trayVisible = computed(() => trayOpen.value && hasTrayContent.value && !commandTrigger.value && !approval.value && !agentTurn.value)
 function toggleTray() {
   if (!hasTrayContent.value) return
   trayOpen.value = !trayOpen.value
 }
 watch(
-  [() => selectedChannels.value.length, () => chatAttachments.value.length, uploadingAttachment, webSearchEnabled, temporary],
+  [() => selectedChannels.value.length, showSearchBadge, temporary, draftWorkspace],
   () => {
     if (!hasTrayContent.value) {
       trayOpen.value = false
@@ -1281,6 +971,7 @@ watch(
     }
     trayOpen.value = true
   },
+  { immediate: true },
 )
 watch(trayRef, (el) => {
   trayResizeObserver?.disconnect()
@@ -1295,70 +986,37 @@ watch(trayRef, (el) => {
   trayResizeObserver.observe(el)
 })
 
-const textareaRef = ref<HTMLTextAreaElement | null>(null)
-const mentionOpen = ref(false)
-const mentionQuery = ref('')
-const mentionIndex = ref(0)
-let mentionStart = 0
-let mentionEnd = 0
-const mentionItems = computed(() => {
-  const query = mentionQuery.value.trim().toLowerCase()
-  return availableChannels.value
-    .filter(channel => !query
-      || channel.name.toLowerCase().includes(query)
-      || channel.ownerLabel.toLowerCase().includes(query))
-    .filter(channel => channel.embeddingReady)
-    .slice(0, 8)
-})
-
-watch(mentionItems, items => {
-  if (mentionIndex.value >= items.length)
-    mentionIndex.value = 0
-})
-
-function onComposerInput(event: Event) {
-  const target = event.target as HTMLTextAreaElement
-  const caret = target.selectionStart ?? target.value.length
-  const before = target.value.slice(0, caret)
-  const match = before.match(/(?:^|\s)@([^\s@]*)$/)
-  if (!match) {
-    mentionOpen.value = false
+function onComposerInput(before: string | null) {
+  const caret = before?.length ?? 0
+  const token = before && commandAt(before)
+  if (!token || busy.value) {
+    commandTrigger.value = null
     return
   }
-  mentionQuery.value = match[1] ?? ''
-  mentionStart = caret - (match[1]?.length ?? 0) - 1
-  mentionEnd = caret
-  mentionIndex.value = 0
-  mentionOpen.value = true
+  const trigger = token.startsWith('/') ? '/' : '@'
+  const query = token.slice(1)
+  // Agent paths like @1/scratch refer to workspace roots, not channels.
+  if (trigger === '@' && (capabilities.value.retrievalAvailable === false || (agentEnabled.value && /^\d+[\\/]/.test(query)))) {
+    commandTrigger.value = null
+    return
+  }
+  if (trigger === '/' && commandTrigger.value !== '/') void loadSkills()
+  commandStart = caret - token.length
+  commandEnd = caret
+  commandQuery.value = query
+  commandTrigger.value = trigger
 }
 
 function onComposerBlur() {
   window.setTimeout(() => {
-    mentionOpen.value = false
+    if (!composer.value?.focused())
+      commandTrigger.value = null
   }, 120)
 }
 
 function selectMention(channel: PickableChannel, keepOpen: boolean) {
-  const start = Math.min(mentionStart, text.value.length)
-  const end = Math.min(mentionEnd, text.value.length)
   toggleChannel(channel)
-  text.value = text.value.slice(0, start) + text.value.slice(end)
-  mentionStart = start
-  mentionEnd = start
-  mentionQuery.value = ''
-  if (keepOpen && mentionItems.value.length > 1)
-    mentionIndex.value = (mentionIndex.value + 1) % mentionItems.value.length
-  else
-    mentionIndex.value = 0
-  mentionOpen.value = keepOpen
-  void nextTick(() => {
-    const el = (textareaRef.value as unknown as { $el?: HTMLTextAreaElement } | null)?.$el
-      ?? (textareaRef.value as unknown as HTMLTextAreaElement | null)
-    if (!(el instanceof HTMLTextAreaElement)) return
-    el.focus()
-    const caret = Math.min(start, el.value.length)
-    el.setSelectionRange(caret, caret)
-  })
+  consumeCommand(keepOpen)
 }
 
 function toggleChannel(channel: PickableChannel) {
@@ -1377,6 +1035,7 @@ async function loadModels() {
     availableModels.value = await chatApi.models()
     if (!availableModels.value.length)
       return
+    if (attached.value) return
     const saved = localStorage.getItem(MODEL_STORAGE_KEY) || model.value
     const exists = availableModels.value.some(item => String(item.id) === saved)
     model.value = exists ? saved : String(availableModels.value[0]!.id)
@@ -1389,19 +1048,19 @@ async function loadChannels() {
   try {
     const profile = await profileApi.me()
     const channels: PickableChannel[] = profile.channels
-      .map(item => ({ id: Number(item.id), name: item.name, ownerLabel: '个人', embeddingReady: true }))
+      .map(item => ({ id: String(item.id), name: item.name, ownerLabel: '个人', embeddingReady: true }))
     for (const team of profile.teams) {
       try {
         const list: ChannelCard[] = await channelApi.list('TEAM', team.id)
-        channels.push(...list.map(item => ({ id: Number(item.id), name: item.name, ownerLabel: team.name || team.slug, embeddingReady: true })))
+        channels.push(...list.map(item => ({ id: String(item.id), name: item.name, ownerLabel: team.name || team.slug, embeddingReady: true })))
       } catch {
         // A team the viewer left or cannot read should not block chat.
       }
     }
     const subscriptions = await discoverApi.subscriptions().catch(() => [])
     for (const item of subscriptions) {
-      if (!channels.some(channel => channel.id === Number(item.id)))
-        channels.push({ id: Number(item.id), name: item.name, ownerLabel: item.ownerSlug, embeddingReady: true })
+      if (!channels.some(channel => channel.id === String(item.id)))
+        channels.push({ id: String(item.id), name: item.name, ownerLabel: item.ownerSlug, embeddingReady: true })
     }
     const readiness: Record<string, boolean> = await channelApi.embeddingReadiness(channels.map(channel => channel.id)).catch(() => ({} as Record<string, boolean>))
     availableChannels.value = channels.map(channel => ({
@@ -1410,42 +1069,30 @@ async function loadChannels() {
     }))
   } catch {
     // Channel selection is optional.
+  } finally {
+    loadingChannels.value = false
   }
 }
 
-function refreshConversationTitle() {
-  if (temporary.value)
-    return
-  const id = conversationId.value
-  if (!id)
-    return
-  void chatStore.loadConversations().then(() => {
-    if (String(conversationId.value) !== String(id))
-      return
-    const current = chatStore.conversations.find(item => String(item.id) === String(id))
-    if (current)
-      setActiveConversation(current.id, current.title)
-  }).catch(() => {})
-}
-
 function resetConversation() {
+  resetTools()
+  loadingConversation.value = false
   conversationLoadSeq += 1
   messages.value = []
   activeRoundId.value = undefined
   conversationId.value = null
-  archived.value = false
+  conversationArchived.value = false
+  temporaryKey = undefined
   setActiveConversation(null, temporary.value ? '临时对话' : '新对话')
-  cacheInfo.value = null
-  contextInfo.value = null
-  usageInfo.value = null
-  status.value = 'ready'
-  draft.value = ''
+  draft.value = plainDraft()
   editingIndex.value = null
   chatAttachments.value = []
   attachmentPreviews.value = []
 }
 
 async function loadConversation(id: string) {
+  resetTools()
+  loadingConversation.value = true
   const seq = ++conversationLoadSeq
   const targetId = String(id)
   const knownTitle = chatStore.conversations.find(item => String(item.id) === targetId)?.title
@@ -1455,45 +1102,39 @@ async function loadConversation(id: string) {
   messages.value = []
   activeRoundId.value = undefined
   channelIds.value = []
-  archived.value = false
-  cacheInfo.value = null
-  contextInfo.value = null
-  usageInfo.value = null
-  status.value = 'ready'
-  draft.value = ''
+  conversationArchived.value = false
+  draft.value = plainDraft()
   editingIndex.value = null
   chatAttachments.value = []
   attachmentPreviews.value = []
   setActiveConversation(targetId, knownTitle || '对话')
   try {
     const detail: ChatConversationDetail = await chatApi.conversation(id)
-    if (seq !== conversationLoadSeq)
-      return
-    cacheInfo.value = null
-    contextInfo.value = null
-    usageInfo.value = null
+    if (seq !== conversationLoadSeq) return
+    if (supportsAgent && !await workspaces.follow(detail.workspaceId))
+      throw new Error('无法切换到对话所属的工作空间')
+    if (seq !== conversationLoadSeq) return
+    loadingConversation.value = false
     conversationId.value = String(detail.id)
-    archived.value = Boolean(detail.archived)
+    conversationArchived.value = Boolean(detail.archived)
     setActiveConversation(conversationId.value, detail.title)
-    channelIds.value = detail.channelIds ?? []
-    const lastMetrics = [...detail.messages].reverse()
-      .find(message => message.role === 'assistant' && message.metrics)?.metrics
-    if (lastMetrics?.cache)
-      cacheInfo.value = lastMetrics.cache as ChatCacheInfo
-    if (lastMetrics?.context)
-      contextInfo.value = lastMetrics.context as ChatContextInfo
-    if (lastMetrics?.usage)
-      usageInfo.value = lastMetrics.usage as ChatUsageInfo
+    tasks.markRead(targetId)
+    channelIds.value = (detail.channelIds ?? []).map(String)
     messages.value = detail.messages.map((message, index) => ({
       // Scope ids to the conversation so Vue and the message scroller never
       // reuse DOM/component instances from the previously opened chat.
       id: `${detail.id}-${message.role}-${index}`,
       serverId: message.id,
+      metrics: message.metrics,
+      timeline: message.metrics?.execution
+        ? restoreTimeline(message.metrics.execution, detail.messages[index - 1]?.content || '研究任务') : undefined,
+      downloads: message.id ? workspaces.downloads.get(String(message.id)) : undefined,
       favorited: message.favorited,
       feedback: message.feedback ?? null,
       role: message.role,
       parts: message.role === 'assistant'
         ? [
+            ...restoreSteps(message.metrics?.execution),
             ...(message.reasoning ? [{ type: 'reasoning' as const, text: message.reasoning, state: 'done' as const }] : []),
             ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
           ]
@@ -1505,9 +1146,19 @@ async function loadConversation(id: string) {
         url: attachment.url,
       })),
     }))
+    if (supportsAgent) {
+      const turns = messages.value.filter(m => m.metrics?.execution?.events.some(e => e.kind === 'tool'))
+      const times = turns.map(m => m.metrics!.execution!.started)
+      void savedOutputs(workspaces.account, targetId, times).then(files => {
+        if (seq !== conversationLoadSeq) return
+        for (const message of turns) {
+          const cards = files[message.metrics!.execution!.started]
+          if (cards?.length) message.downloads = cards
+        }
+      }).catch(() => toast.error('无法加载本机文件卡片'))
+    }
     if (detail.modelId && availableModels.value.some(item => String(item.id) === String(detail.modelId)))
       model.value = String(detail.modelId)
-    status.value = 'ready'
     editingIndex.value = null
   } catch (err: any) {
     if (seq !== conversationLoadSeq)
@@ -1559,29 +1210,24 @@ async function copyMessage(message: ChatMessage) {
   }
 }
 
-function focusComposer() {
-  void nextTick(() => {
-    const el = (textareaRef.value as unknown as { $el?: HTMLTextAreaElement } | null)?.$el
-      ?? (textareaRef.value as unknown as HTMLTextAreaElement | null)
-    if (el instanceof HTMLTextAreaElement) {
-      el.focus()
-      el.setSelectionRange(el.value.length, el.value.length)
-    }
-  })
+async function restoreDraft(message: ChatMessage) {
+  draft.value = { text: getMessageText(message), skills: message.metrics?.skillRefs ?? [] }
+  if (draft.value.skills.some(ref => ref.id.startsWith('local-'))) await loadSkills()
+  await nextTick()
+  composer.value?.focusEnd()
 }
 
 function editMessage(message: ChatMessage, index: number) {
   if (busy.value)
     return
   editingIndex.value = index
-  text.value = getMessageText(message)
-  void nextTick(() => focusComposer())
+  void restoreDraft(message)
   toast.info('正在编辑消息，发送后将重新生成后续回答')
 }
 
 function cancelEdit() {
   editingIndex.value = null
-  text.value = ''
+  draft.value = plainDraft()
   toast.info('已取消编辑')
 }
 
@@ -1598,11 +1244,12 @@ async function forkMessage(index: number) {
 }
 
 async function regenerateMessage(index: number) {
+  if (busy.value) return
   const user = messages.value[index - 1]
   if (!user || user.role !== 'user')
     return
   messages.value.splice(index - 1, 2)
-  text.value = getMessageText(user)
+  await restoreDraft(user)
   await nextTick()
   await onSubmit({ regenerate: true })
 }
@@ -1610,8 +1257,30 @@ async function regenerateMessage(index: number) {
 function syncRoute() {
   const raw = route.params.conversationId
   const id = raw ? String(raw) : null
+  if (attached.value && (id ? attached.value.id === id : temporary.value && attached.value.temporary)) return
+  const live = tasks.find(id, temporary.value) ?? (temporary.value ? tasks.takeTemporaryResult() : undefined)
+  if (live) {
+    resetConversation()
+    conversationId.value = live.id ?? null
+    temporaryKey = live.temporaryKey
+    messages.value = live.messages
+    channelIds.value = live.payload.channelIds ?? []
+    webSearch.value = !automaticSearch.value && !!live.payload.webSearch
+    mode.value = live.agent ? 'research' : 'retrieve'
+    if (live.payload.modelId) model.value = String(live.payload.modelId)
+    if (live.payload.effort) effort.value = live.payload.effort
+    if (live.done) {
+      localDraft.value = live.draft
+      draftMode.value = live.mode
+    } else attached.value = live
+    if (id) tasks.markRead(id)
+    setActiveConversation(conversationId.value, live.title)
+    if (supportsAgent) void workspaces.follow(live.payload.workspaceId)
+    return
+  }
   if (!id) {
     resetConversation()
+    if (supportsAgent) void workspaces.follow(route.name === 'Chat' && typeof route.query.workspace === 'string' ? route.query.workspace : 'default')
     return
   }
   if (id === conversationId.value)
@@ -1619,29 +1288,43 @@ function syncRoute() {
   void loadConversation(id)
 }
 
-watch(() => route.params.conversationId, syncRoute)
-watch(() => route.name, () => {
-  if (route.name === 'ChatTemporary')
-    resetConversation()
+watch([() => route.params.conversationId, () => route.name, () => route.query.workspace], () => {
+  if (['Chat', 'ChatConversation', 'ChatTemporary'].includes(String(route.name))) syncRoute()
 })
 
 function handleReset() {
+  if (busy.value && temporary.value) return
   resetConversation()
+  trayOpen.value = true
 }
 
+let mounted = false
 onMounted(async () => {
+  mounted = true
   window.addEventListener('chat:reset', handleReset)
+  // Initialize a new draft before the first keystroke. A saved conversation
+  // needs the model list to restore its selection.
+  if (!route.params.conversationId || tasks.find(String(route.params.conversationId))) syncRoute()
   await loadModels()
+  if (!mounted) return
+  if (route.params.conversationId) syncRoute()
   await loadChannels()
+  if (!mounted) return
   try {
     capabilities.value = await chatApi.capabilities()
-    webSearch.value = capabilities.value.webSearchAvailable && Boolean(userStore.profile?.autoWebSearch)
   } catch { /* capabilities are optional */ }
-  syncRoute()
+  if (mounted && typeof route.query.skill === 'string') {
+    void loadSkills(route.query.skill)
+    const query = { ...route.query }
+    delete query.skill
+    void router.replace({ query })
+  }
   void bindScrollSpy()
 })
 
 onUnmounted(() => {
+  mounted = false
+  resetTools()
   conversationLoadSeq += 1
   window.removeEventListener('chat:reset', handleReset)
   unbindScrollSpy()

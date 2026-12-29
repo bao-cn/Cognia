@@ -13,17 +13,17 @@ public class ChatMetricsRecorder {
     private final MetricEventService metricEventService;
 
     public void record(Long userId, long channelId, Long conversationId, ResolvedModel model,
-                       String status, String errorType, long durationMs,
+                       String status, String errorType, String errorCode, String traceId, long durationMs,
                        boolean retrievalUsed, boolean retrievalHit, boolean rerankUsed,
-                       int rerankMs, int llmRounds, boolean refused,
+                       int citationCount, int llmRounds, boolean refused,
                        int inputTokens, int outputTokens, int retrievalTokens,
                        int retrievalMs, int rerankTotalMs,
                        int cacheHitTokens, int cacheMissTokens) {
         metricEventService.recordQa(userId, channelId, conversationId,
                 model == null ? null : model.id(),
                 model == null ? null : model.modelId(),
-                status, errorType, durationMs,
-                retrievalUsed, retrievalHit, rerankUsed, rerankMs, llmRounds, refused,
+                status, errorType, errorCode, traceId, durationMs,
+                retrievalUsed, retrievalHit, rerankUsed, citationCount, llmRounds, refused,
                 inputTokens, outputTokens, retrievalTokens, retrievalMs, rerankTotalMs,
                 cacheHitTokens, cacheMissTokens);
     }

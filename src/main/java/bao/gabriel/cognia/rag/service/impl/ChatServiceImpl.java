@@ -1,6 +1,10 @@
 package bao.gabriel.cognia.rag.service.impl;
 
 import bao.gabriel.cognia.rag.service.ChatEventFactory;
+import bao.gabriel.cognia.common.exception.BusinessException;
+import org.springframework.transaction.annotation.Transactional;
+import bao.gabriel.cognia.rag.service.ChatTools;
+import bao.gabriel.cognia.system.service.SkillService;
 import bao.gabriel.cognia.rag.service.ChatToolLoop;
 import bao.gabriel.cognia.rag.service.ChatUsage;
 import bao.gabriel.cognia.rag.service.ChatMetricsRecorder;
@@ -8,6 +12,8 @@ import bao.gabriel.cognia.rag.service.ChatMetricsRecorder;
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
 import bao.gabriel.cognia.common.ai.StreamingTextSanitizer;
 import bao.gabriel.cognia.rag.dto.CitationSource;
+import bao.gabriel.cognia.rag.visual.VisualContext;
+import bao.gabriel.cognia.rag.visual.VisualSearchService;
 import bao.gabriel.cognia.rag.dto.RetrievedChunk;
 import bao.gabriel.cognia.rag.dto.RetrievalOutcome;
 import bao.gabriel.cognia.rag.service.ChatService;
@@ -79,13 +85,15 @@ public class ChatServiceImpl implements ChatService {
 
     private final ModelConfigService modelConfigService;
     private final RetrievalService retrievalService;
+    private final SkillService skills;
+    private final ChatTools chatTools;
+    private final VisualSearchService visualSearch;
     private final WebToolService webToolService;
     private final PromptSettingService promptSettingService;
     private final ChatConversationService conversationService;
     private final ChannelService channelService;
     private final MetricEventService metricEventService;
     private final RagSettingService ragSettingService;
-    private final bao.gabriel.cognia.system.service.ToolSettingService toolSettingService;
     private final ChatTraceService chatTraceService;
     private final DebugSettingService debugSettingService;
     private final ChatProtocolDispatcher chatProtocolDispatcher;
@@ -99,11 +107,56 @@ public class ChatServiceImpl implements ChatService {
     private final ChatEventFactory eventFactory;
     private final ChatMetricsRecorder metricsRecorder;
     private final ChatToolLoop chatToolLoop;
+    private final bao.gabriel.cognia.rag.service.MemoryService memory;
     /**
      * Per-key locks preventing a cache stampede for identical questions. Keys are
      * cache keys (scope + normalized query).
      */
     private final ConcurrentHashMap<String, ReentrantLock> cacheLocks = new ConcurrentHashMap<>();
+
+    // Desktop planning can take minutes. Commit the actual question before it starts.
+    @Override
+    @Transactional
+    public Submitted submit(ChatRequest request, Long userId) {
+        if (Boolean.TRUE.equals(request.temporary()) || request.execution() != null
+                || !"user".equals(request.messages().getLast().role())) {
+            throw BusinessException.badRequest("请选择要保存的用户提问");
+        }
+        var model = modelConfigService.resolveChat(request.modelId());
+        if (!attachments(request).isEmpty() && !model.supportsVision()) {
+            throw BusinessException.badRequest("当前模型不支持文件上传，请选择支持视觉的模型");
+        }
+        String question = lastUserMessage(request);
+        skills.resolveInstructions(userId, request.skillId(), request.skillRefs(), question);
+        var conversation = saveQuestion(request, userId, model.id(), question);
+        var id = conversation.getPublicId();
+        return new Submitted(id, conversationService.latestUserMessageId(id, userId).toString(), memory.definitions(userId, id));
+    }
+
+    private ChatConversation saveQuestion(ChatRequest request, Long userId, Long modelId, String question) {
+        if (!StringUtils.hasText(question)) throw BusinessException.badRequest("消息不能为空");
+        var conversation = conversationService.ensure(request.conversationId(), userId, question,
+                modelId, request.channelIds(), request.workspaceId());
+        String id = conversation.getPublicId();
+        if (request.editMessageIndex() != null) {
+            conversationService.truncateFrom(id, userId, request.editMessageIndex());
+        } else if (Boolean.TRUE.equals(request.regenerate())) {
+            conversationService.removeLastAssistant(id, userId);
+            return conversation;
+        }
+        var files = promoteDraftAttachments(attachments(request), id);
+        String metadata = null;
+        if (request.skillRefs() != null && !request.skillRefs().isEmpty()) {
+            var node = mapper.createObjectNode();
+            var refs = node.putArray("skillRefs");
+            for (var ref : request.skillRefs()) {
+                refs.addObject().put("id", ref.id()).put("name", ref.name()).put("start", ref.start());
+            }
+            metadata = node.toString();
+        }
+        conversationService.append(id, userId, "user", question, null, null, attachmentsJson(files), metadata);
+        return conversation;
+    }
 
     @Override
     public SseEmitter stream(ChatRequest request, Long userId) {
@@ -134,8 +187,17 @@ public class ChatServiceImpl implements ChatService {
         boolean metricRefused = false;
         String metricStatus = "SUCCESS";
         String metricErrorType = null;
+        String metricErrorCode = null;
+        int metricCitations = 0;
         try {
-            ResolvedModel model = modelConfigService.resolveChat(request.modelId());
+            if (request.channelIds() != null && !request.channelIds().isEmpty() && chatTools.retrievalDisabled()) {
+                throw bao.gabriel.cognia.common.exception.BusinessException.forbidden("管理员已停用知识库检索，请取消选择频道");
+            }
+            String lastUser = lastUserMessage(request);
+            String skill = skills.resolveInstructions(userId, request.skillId(), request.skillRefs(), lastUser);
+            boolean temporary = Boolean.TRUE.equals(request.temporary());
+            boolean customContext = temporary || request.requiresJson() || request.execution() != null || skill != null || StringUtils.hasText(request.supplementalContext());
+            ResolvedModel model = modelConfigService.resolveChat(request.modelId()).limitOutput(request.outputLimit());
             metricModel = model;
             RagSetting setting = ragSettingService.getSetting();
             List<ChatAttachmentRequest> attachments = attachments(request);
@@ -144,10 +206,9 @@ public class ChatServiceImpl implements ChatService {
             if (!attachments.isEmpty() && !model.supportsVision()) {
                 throw bao.gabriel.cognia.common.exception.BusinessException.badRequest("当前模型不支持文件上传，请选择支持视觉的模型");
             }
-            String lastUser = lastUserMessage(request);
             metricInputTokens = estimateTokens(lastUser);
-            boolean traceEnabled = userId != null;
-            trace = chatTraceService.start(userId, request.conversationId(), model, lastUser, traceEnabled);
+            boolean traceEnabled = userId != null && !customContext;
+            if (traceEnabled) trace = chatTraceService.start(userId, request.conversationId(), model, lastUser, true);
             if (trace != null) {
                 trace.put("meta", "effort", request.effort());
                 trace.put("meta", "thinking", model.thinkingEnabled());
@@ -157,8 +218,8 @@ public class ChatServiceImpl implements ChatService {
                 trace.put("meta", "contextWindow", model.contextWindowOrDefault());
                 trace.put("meta", "maxOutputTokens", model.maxOutputTokensOrDefault());
                 trace.put("meta", "ragEngineVersion", "context-window+cache-v3");
-                trace.put("meta", "promptVersion", "prompt-setting-v1");
-                trace.put("meta", "vectorVersion", "pgvector-1536");
+                trace.put("meta", "promptVersion", "prompt-setting-v2");
+                trace.put("meta", "vectorVersion", setting.visualEmbeddingEnabled() ? "pgvector-text-visual" : "pgvector-text");
                 trace.put("input", "rawQuery", lastUser);
                 trace.put("input", "finalQuery", lastUser);
                 trace.put("input", "rewrite", java.util.Map.of("enabled", false, "strategy", "none"));
@@ -166,29 +227,28 @@ public class ChatServiceImpl implements ChatService {
                         "attachments", attachments.size(),
                         "length", lastUser == null ? 0 : lastUser.length()));
             }
-            boolean temporary = Boolean.TRUE.equals(request.temporary());
+            // A non-persisting planner call may reference an already submitted, still-open turn.
+            // Actual temporary conversations never receive a submitted conversation ID.
+            boolean planning = request.requiresJson() && request.workspaceId() == null && StringUtils.hasText(request.conversationId());
             boolean newConversation = !temporary && !StringUtils.hasText(request.conversationId());
             boolean editing = request.editMessageIndex() != null;
             ChatConversation conversation = null;
             String conversationPublicId = "";
             if (!temporary) {
-                conversation = conversationService.ensure(request.conversationId(), userId,
-                        lastUser, model.id(), request.channelIds());
+                if (request.execution() == null) {
+                    conversation = saveQuestion(request, userId, model.id(), lastUser);
+                } else {
+                    if (!request.execution().userMessageId().equals(
+                            conversationService.latestUserMessageId(request.conversationId(), userId))) {
+                        throw BusinessException.conflict("提问已变更，请重新打开对话");
+                    }
+                    conversation = conversationService.ensure(request.conversationId(), userId,
+                            lastUser, model.id(), request.channelIds(), request.workspaceId());
+                    newConversation = request.messages().size() == 1;
+                }
+                newConversation |= conversation.isFirstWorkspaceMessage();
                 conversationPublicId = conversation.getPublicId();
                 metricConversationId = conversation.getId();
-                attachments = promoteDraftAttachments(attachments, conversationPublicId);
-                if (editing) {
-                    conversationService.truncateFrom(conversationPublicId, userId, request.editMessageIndex());
-                    if (StringUtils.hasText(lastUser)) {
-                        conversationService.append(conversationPublicId, userId, "user", lastUser, null, null,
-                                attachmentsJson(attachments));
-                    }
-                } else if (Boolean.TRUE.equals(request.regenerate())) {
-                    conversationService.removeLastAssistant(conversationPublicId, userId);
-                } else if (StringUtils.hasText(lastUser)) {
-                    conversationService.append(conversationPublicId, userId, "user", lastUser, null, null,
-                                attachmentsJson(attachments));
-                }
             }
             eventFactory.send(emitter, eventFactory.event("start").put("model", model.modelId())
                     .put("provider", model.providerName()).put("supportsTools", model.supportsTools())
@@ -198,11 +258,16 @@ public class ChatServiceImpl implements ChatService {
                 eventFactory.send(emitter, eventFactory.event("trace").put("traceId", trace.traceId()));
             }
 
+            var recall = temporary && !planning ? null :
+                    memory.session(userId, planning ? request.conversationId() : conversationPublicId);
+            String memoryBlock = recall == null ? "" : memory.context(recall, lastUser);
             ragCacheService.recordRequest();
-            boolean semanticEnabled = setting.semanticCacheEnabled() && !hasImageAttachment
-                    && !Boolean.TRUE.equals(request.regenerate()) && !editing;
-            boolean retrievalEnabled = setting.retrievalCacheEnabled();
             boolean hasChannels = request.channelIds() != null && !request.channelIds().isEmpty();
+            boolean visual = hasChannels && setting.visualEmbeddingEnabled();
+            // Never reuse a text-only cache entry for a different image, model or visual ACL.
+            boolean semanticEnabled = recall == null && !customContext && setting.semanticCacheEnabled() && !hasImageAttachment && !visual
+                    && !Boolean.TRUE.equals(request.regenerate()) && !editing;
+            boolean retrievalEnabled = !temporary && hasChannels && setting.retrievalCacheEnabled() && !hasImageAttachment && !visual;
             String scopeHash = ragCacheService.scopeHash(userId, request.channelIds());
             String cacheKey = StringUtils.hasText(lastUser)
                     ? ragCacheService.cacheKey(scopeHash, lastUser) : scopeHash;
@@ -246,19 +311,23 @@ public class ChatServiceImpl implements ChatService {
                     trace.stage("done", System.nanoTime(), "SUCCESS");
                     chatTraceService.finish(trace, "SUCCESS", cachedAnswer);
                 }
-                eventFactory.send(emitter, cacheEvent(hitType, similarity, cacheKey));
+                ObjectNode cache = cacheEvent(hitType, similarity, cacheKey);
+                eventFactory.send(emitter, cache);
                 List<CitationSource> cachedCitations = usedCitations(
                         citationsFromJson(cachedContextJson), cachedAnswer);
+                metricCitations = cachedCitations.size();
                 eventFactory.send(emitter, citationsEvent(cachedCitations));
                 // Cached answers do not build a prompt, but the client still
                 // expects a context event for its usage ring.
-                eventFactory.send(emitter, contextEvent(emptyContext(model, setting)));
+                ObjectNode context = contextEvent(emptyContext(model, setting)).put("estimated", false);
+                ObjectNode counters = usage.snapshot(null, 0);
+                eventFactory.send(emitter, context);
+                eventFactory.send(emitter, counters.deepCopy().put("type", "usage"));
                 Long cachedMessageId = null;
                 if (conversation != null) {
                     cachedMessageId = conversationService.append(conversationPublicId, userId, "assistant",
-                            cachedAnswer, "", citationsJson(cachedCitations), null);
-                    conversationService.updateMessageMetrics(conversationPublicId, userId, cachedMessageId,
-                            metricsJson(hitType, similarity, cacheKey, emptyContext(model, setting), 0, 0, 0));
+                            cachedAnswer, "", citationsJson(cachedCitations), null,
+                            snapshot(cache, context, counters).toString());
                     if (newConversation) {
                         conversationService.generateTitleAsync(conversationPublicId, model.id(), lastUser, cachedAnswer);
                     }
@@ -276,7 +345,8 @@ public class ChatServiceImpl implements ChatService {
             } else {
                 ragCacheService.recordHit(hitType);
             }
-            eventFactory.send(emitter, cacheEvent(hitType, similarity, cacheKey));
+            ObjectNode cache = cacheEvent(hitType, similarity, cacheKey);
+            eventFactory.send(emitter, cache);
 
             // Resolve retrieval chunks once: cached chunks skip the embedding and
             // vector search entirely, a miss is written back asynchronously.
@@ -285,15 +355,14 @@ public class ChatServiceImpl implements ChatService {
             if (chunks == null) {
                 if (hasChannels && StringUtils.hasText(lastUser)) {
                     metricRetrievalUsed = true;
-                    RetrievalOutcome outcome;
-                    if (queryVector != null) {
-                        outcome = retrievalService.retrieveOutcome(lastUser, queryVector, userId, request.channelIds(),
-                                request.debugTopK(), request.debugRerankEnabled());
-                    } else {
-                        EmbeddingService.EmbeddedText embedded = embeddingService.embed(lastUser);
-                        outcome = retrievalService.retrieveOutcome(lastUser, embedded.vector(), userId,
-                                request.channelIds(), request.debugTopK(), request.debugRerankEnabled());
+                    String imageQuery = visual ? attachments.stream()
+                            .filter(item -> "IMAGE".equalsIgnoreCase(item.type()) && StringUtils.hasText(item.dataUrl()))
+                            .map(ChatAttachmentRequest::dataUrl).findFirst().orElse(null) : null;
+                    if (queryVector == null && !(imageQuery != null && "[图片消息]".equals(lastUser))) {
+                        queryVector = visual ? embedOrNull(lastUser) : embeddingService.embed(lastUser).vector();
                     }
+                    RetrievalOutcome outcome = retrievalService.retrieveOutcome(lastUser, queryVector, userId,
+                            request.channelIds(), request.debugTopK(), request.debugRerankEnabled(), imageQuery);
                     chunks = outcome.chunks();
                     metricRerankUsed = outcome.rerankUsed();
                     metricRerankMs = outcome.rerankDurationMs();
@@ -323,27 +392,41 @@ public class ChatServiceImpl implements ChatService {
             eventFactory.send(emitter, citationsEvent(allSources));
             long promptStart = System.nanoTime();
             String knowledge = knowledgeBlock(chunks);
-            ArrayNode messages = buildMessages(request, userId, knowledge, conversationPublicId);
+            ArrayNode messages = buildMessages(request, userId, knowledge, conversationPublicId, skill, memoryBlock);
+            if (visual && model.supportsVision() && setting.visualContextEnabled()) {
+                var originals = visualSearch.originals(setting, chunks, userId);
+                for (int i = messages.size() - 1; i >= 0; i--) {
+                    if ("user".equals(messages.get(i).path("role").asText())) {
+                        VisualContext.append((ObjectNode) messages.get(i), originals);
+                        break;
+                    }
+                }
+                if (trace != null) trace.put("retrieval", "imagesAttached", originals.size());
+            }
             if (conversation != null && StringUtils.hasText(knowledge)) {
                 conversationService.updateLatestUserContext(conversationPublicId, userId, knowledge);
             }
             bao.gabriel.cognia.system.entity.PromptSetting promptSetting = promptSettingService.getSetting();
             ContextWindowManager.Prepared prepared = contextWindowManager.prepare(messages, model,
-                    setting.contextCompressionThreshold(), promptSetting.getCompressionPrompt());
+                    setting.contextCompressionThreshold(), promptSetting.getCompressionPrompt(),
+                    temporary && (!request.requiresJson() || request.workspaceId() != null) ? null : userId, !Boolean.FALSE.equals(request.allowContextSummary()));
             eventFactory.send(emitter, contextEvent(prepared));
             if (trace != null) {
                 trace.stage("prompt", promptStart, "SUCCESS");
-                tracePrompt(trace, messages, prepared, promptSetting, model);
+                if (recall == null) tracePrompt(trace, messages, prepared, promptSetting, model);
+                else trace.put("prompt", "personalized", true);
             }
 
             String effort = model.thinkingEnabled() ? request.effort() : null;
-            boolean webSearchTool = webSearchAllowed(setting, request) && toolSettingService.webSearchUsable();
-            boolean webFetchTool = webAccessAllowed(setting, request) && toolSettingService.webFetchEnabled();
-            boolean toolsAvailable = model.supportsTools() && webToolsEnabled(request)
+            var allowed = chatTools.webAccess(setting, request.channelIds(), request.webSearch());
+            boolean webSearchTool = allowed.search();
+            boolean webFetchTool = allowed.fetch();
+            boolean toolsAvailable = model.supportsTools() && !Boolean.FALSE.equals(request.debugToolsEnabled())
                     && (webSearchTool || webFetchTool);
             ChatToolLoop.Result loopResult = chatToolLoop.run(new ChatToolLoop.Context(
                     model, messages, effort, emitter, toolsAvailable, webSearchTool, webFetchTool,
-                    trace, allSources, usage, this::streamCompletion));
+                    trace, allSources, usage, (m, msgs, e, out, tools, search, fetch, recorder) ->
+                    streamCompletion(m, msgs, e, out, tools, search, fetch, recorder, usage, request.requiresJson())));
             StringBuilder answer = new StringBuilder(loopResult.answer());
             StringBuilder reasoning = new StringBuilder(loopResult.reasoning());
             allSources = loopResult.sources();
@@ -361,14 +444,30 @@ public class ChatServiceImpl implements ChatService {
                 return;
             }
             allSources = usedCitations(allSources, answer.toString());
+            metricCitations = allSources.size();
             eventFactory.send(emitter, citationsEvent(allSources));
+            // Context is the last model input, not the sum of every round.
+            ObjectNode context = contextEvent(prepared)
+                    .put("estimated", usage.lastInputEstimated())
+                    .put("usedTokens", usage.lastInput())
+                    .put("percent", prepared.maxTokens() > 0
+                            ? Math.round(usage.lastInput() * 100.0 / prepared.maxTokens()) : 0);
+            ObjectNode counters = usage.snapshot(request.planning(), prepared.summaryTokens());
+            eventFactory.send(emitter, context);
             Long assistantMessageId = null;
             if (conversation != null) {
-                assistantMessageId = conversationService.append(conversation.getPublicId(), userId, "assistant",
-                        answer.toString(), reasoning.toString(), citationsJson(allSources), null);
-                conversationService.updateMessageMetrics(conversation.getPublicId(), userId, assistantMessageId,
-                        metricsJson(hitType, similarity, cacheKey, prepared,
-                                usage.promptCacheHitTokens(), usage.promptCacheMissTokens(), usage.completionTokens()));
+                if (request.execution() != null) {
+                    if (answer.toString().isBlank()) throw BusinessException.badRequest("模型未返回最终回答");
+                    var metrics = snapshot(cache, context, counters);
+                    metrics.putPOJO("execution", request.execution().withAnswer(counters.path("modelMs").asLong()));
+                    assistantMessageId = conversationService.finishTurn(conversationPublicId, userId,
+                            request.execution().userMessageId(), lastUser, answer.toString(),
+                            reasoning.toString(), citationsJson(allSources), metrics.toString());
+                } else {
+                    assistantMessageId = conversationService.append(conversationPublicId, userId, "assistant",
+                            answer.toString(), reasoning.toString(), citationsJson(allSources), null,
+                            snapshot(cache, context, counters).toString());
+                }
                 if (newConversation || (editing && request.editMessageIndex() != null
                         && request.editMessageIndex() == 0)) {
                     conversationService.generateTitleAsync(conversation.getPublicId(), model.id(),
@@ -396,23 +495,29 @@ public class ChatServiceImpl implements ChatService {
                 trace.stage("postprocess", System.nanoTime(), "SUCCESS");
                 chatTraceService.finish(trace, "SUCCESS", answer.toString());
             }
-            if (usage.promptTokens() > 0) {
-                metricInputTokens = usage.promptTokens();
-            }
-            metricOutputTokens = usage.completionTokens() > 0 ? usage.completionTokens() : estimateTokens(answer.toString());
+            metricInputTokens = usage.promptTokens();
+            metricOutputTokens = usage.completionTokens();
             metricRefused = isRefusal(answer.toString());
-            if (usage.promptCacheHitTokens() + usage.promptCacheMissTokens() > 0) {
-                eventFactory.send(emitter, eventFactory.event("usage")
-                        .put("promptTokens", usage.promptCacheHitTokens() + usage.promptCacheMissTokens())
-                        .put("completionTokens", metricOutputTokens)
-                        .put("cacheHitTokens", usage.promptCacheHitTokens())
-                        .put("cacheMissTokens", usage.promptCacheMissTokens()));
+            eventFactory.send(emitter, counters.deepCopy().put("type", "usage"));
+            var done = eventFactory.doneEvent(hitType, similarity, cacheKey, assistantMessageId);
+            if (recall != null) {
+                try {
+                    if (planning) {
+                        var ticket = memory.propose(recall, lastUser, answer.toString());
+                        if (ticket != null) done.put("memoryTicket", ticket.toString());
+                    } else if (assistantMessageId != null && !metricRefused) {
+                        memory.remember(recall, assistantMessageId, lastUser, answer.toString(), request.execution() != null);
+                    }
+                } catch (RuntimeException ex) {
+                    log.warn("Memory update skipped ({})", ex.getClass().getSimpleName());
+                }
             }
-            eventFactory.send(emitter, eventFactory.doneEvent(hitType, similarity, cacheKey, assistantMessageId));
+            eventFactory.send(emitter, done);
             emitter.complete();
         } catch (Exception ex) {
             metricStatus = "FAILED";
             metricErrorType = classifyError(ex);
+            metricErrorCode = diagnosticCode(ex);
             log.warn("Chat request failed", ex);
             if (trace != null) {
                 trace.error("chat", safeMessage(ex));
@@ -420,15 +525,17 @@ public class ChatServiceImpl implements ChatService {
             }
             try {
                 eventFactory.send(emitter, eventFactory.event("error").put("message", safeMessage(ex)));
+                // Preserve the error event instead of initiating a second HTTP error response.
+                emitter.complete();
             } catch (Exception ignored) {
-                // stream already gone
+                emitter.completeWithError(ex);
             }
-            emitter.completeWithError(ex);
         } finally {
             metricsRecorder.record(userId, metricChannelId, metricConversationId, metricModel,
-                    metricStatus, metricErrorType, (System.nanoTime() - qaStart) / 1_000_000,
+                    metricStatus, metricErrorType, metricErrorCode, trace == null ? null : trace.traceId(),
+                    (System.nanoTime() - qaStart) / 1_000_000,
                     metricRetrievalUsed, metricRetrievalHit, metricRerankUsed,
-                    (int) Math.min(metricRerankMs, Integer.MAX_VALUE), usage.llmRounds(), metricRefused,
+                    metricCitations, usage.llmRounds(), metricRefused,
                     metricInputTokens, metricOutputTokens,
                     metricRetrievalUsed ? estimateTokens(lastUserMessage(request)) : 0,
                     (int) Math.min(metricRetrievalMs, Integer.MAX_VALUE), (int) Math.min(metricRerankMs, Integer.MAX_VALUE),
@@ -474,6 +581,19 @@ public class ChatServiceImpl implements ChatService {
         if (text == null || text.isBlank()) return false;
         return text.contains("无法回答") || text.contains("抱歉") || text.contains("没有找到相关")
                 || text.contains("无法确定") || text.contains("我不知道");
+    }
+
+    // Persist a bounded code only. Provider messages can contain user text or credentials.
+    private static final java.util.regex.Pattern PROVIDER_HTTP =
+            java.util.regex.Pattern.compile("模型服务错误（HTTP ([45][0-9]{2})）");
+
+    static String diagnosticCode(Exception ex) {
+        var match = PROVIDER_HTTP.matcher(String.valueOf(ex.getMessage()));
+        if (match.find()) return "HTTP_" + match.group(1);
+        if (ex instanceof bao.gabriel.cognia.common.exception.BusinessException business) {
+            return "APP_" + business.getResultCode().getCode();
+        }
+        return null;
     }
 
     private static String classifyError(Exception ex) {
@@ -523,41 +643,12 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
-    private String metricsJson(String hitType, double similarity, String cacheKey,
-                               ContextWindowManager.Prepared prepared,
-                               int promptCacheHitTokens, int promptCacheMissTokens, int completionTokens) {
-        try {
-            RagCacheService.Stats stats = ragCacheService.stats();
-            ObjectNode root = mapper.createObjectNode();
-            ObjectNode cache = root.putObject("cache");
-            cache.put("hitType", hitType);
-            cache.put("similarity", round(similarity));
-            if (cacheKey != null) {
-                cache.put("cacheKey", cacheKey);
-            }
-            cache.put("hits", stats.hits());
-            cache.put("requests", stats.requests());
-            cache.put("hitRate", stats.hitRate());
-            ObjectNode context = root.putObject("context");
-            context.put("usedTokens", prepared.usedTokens());
-            context.put("maxTokens", prepared.maxTokens());
-            context.put("percent", prepared.maxTokens() > 0
-                    ? Math.round(prepared.usedTokens() * 100.0 / prepared.maxTokens()) : 0);
-            context.put("compressionThreshold", Math.round(prepared.compressionThreshold() * 100));
-            context.put("compressed", prepared.compressed());
-            context.put("droppedMessages", prepared.droppedMessages());
-            if (promptCacheHitTokens + promptCacheMissTokens > 0) {
-                ObjectNode usage = root.putObject("usage");
-                usage.put("promptTokens", promptCacheHitTokens + promptCacheMissTokens);
-                usage.put("completionTokens", completionTokens);
-                usage.put("cacheHitTokens", promptCacheHitTokens);
-                usage.put("cacheMissTokens", promptCacheMissTokens);
-            }
-            return mapper.writeValueAsString(root);
-        } catch (Exception ex) {
-            log.debug("Message metrics serialization skipped: {}", ex.getMessage());
-            return null;
-        }
+    private ObjectNode snapshot(ObjectNode cache, ObjectNode context, ObjectNode counters) {
+        ObjectNode root = mapper.createObjectNode();
+        root.set("cache", cache.deepCopy().without("type"));
+        root.set("context", context.deepCopy().without("type"));
+        root.set("usage", counters);
+        return root;
     }
 
     private ObjectNode cacheEvent(String hitType, double similarity, String cacheKey) {
@@ -574,19 +665,20 @@ public class ChatServiceImpl implements ChatService {
     private ContextWindowManager.Prepared emptyContext(ResolvedModel model, RagSetting setting) {
         int maxTokens = model.contextWindowOrDefault();
         double threshold = Math.min(100, Math.max(1, setting.contextCompressionThreshold())) / 100.0;
-        return new ContextWindowManager.Prepared(mapper.createArrayNode(), 0, maxTokens, threshold, false, 0);
+        return new ContextWindowManager.Prepared(mapper.createArrayNode(), 0, maxTokens, threshold, false, 0, 0);
     }
 
     private ObjectNode contextEvent(ContextWindowManager.Prepared prepared) {
         int percent = prepared.maxTokens() <= 0 ? 0
                 : (int) Math.round(prepared.usedTokens() * 100.0 / prepared.maxTokens());
         int thresholdPercent = (int) Math.round(prepared.compressionThreshold() * 100);
-        return eventFactory.event("context")
+        return eventFactory.event("context").put("estimated", true)
                 .put("usedTokens", prepared.usedTokens())
                 .put("maxTokens", prepared.maxTokens())
                 .put("percent", percent)
                 .put("compressionThreshold", thresholdPercent)
                 .put("compressed", prepared.compressed())
+                .put("summaryTokens", prepared.summaryTokens())
                 .put("droppedMessages", prepared.droppedMessages());
     }
 
@@ -734,41 +826,10 @@ public class ChatServiceImpl implements ChatService {
         return context.toString();
     }
 
-    private boolean webToolsEnabled(ChatRequest request) {
-        return !Boolean.FALSE.equals(request.debugToolsEnabled());
-    }
-
-    /**
-     * The chat-level web switch gates the whole web capability, including
-     * web_fetch. When the platform does not allow per-user opt-out, the switch
-     * is ignored.
-     */
-    private boolean webAccessAllowed(RagSetting setting, ChatRequest request) {
-        return !(setting.allowUserWebSearch() && Boolean.FALSE.equals(request.webSearch()));
-    }
-
-    private boolean webSearchAllowed(RagSetting setting, ChatRequest request) {
-        if (!setting.webSearchEnabled() || !toolSettingService.webSearchUsable()) {
-            return false;
-        }
-        if (setting.allowUserWebSearch() && Boolean.FALSE.equals(request.webSearch())) {
-            return false;
-        }
-        if (request.channelIds() != null) {
-            for (Long channelId : request.channelIds()) {
-                if (!channelService.webSearchEnabled(channelId)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
     private String lastUserMessage(ChatRequest request) {
         String content = request.messages().stream()
                 .filter(message -> "user".equals(message.role()))
-                .map(ChatMessageRequest::content)
-                .filter(StringUtils::hasText)
+                .map(message -> message.content() == null ? "" : message.content())
                 .reduce((first, second) -> second).orElse("");
         String extra = textAttachments(attachments(request));
         String combined = StringUtils.hasText(extra) ? content + "\n\n" + extra : content;
@@ -816,14 +877,14 @@ public class ChatServiceImpl implements ChatService {
             if (!text.isEmpty()) {
                 text.append("\n\n");
             }
-            text.append("[附件：").append(attachment.name() == null ? "document" : attachment.name())
+            text.append("[Attachment: ").append(attachment.name() == null ? "document" : attachment.name())
                     .append("]\n").append(attachment.text());
         }
         return text.toString();
     }
 
     private ArrayNode buildMessages(ChatRequest request, Long userId, String knowledge,
-                                    String conversationPublicId) {
+                                    String conversationPublicId, String skill, String memoryBlock) {
         ArrayNode messages = mapper.createArrayNode();
         PromptSetting prompt = promptSettingService.getSetting();
         List<Long> channelIds = request.channelIds() == null ? List.of()
@@ -835,25 +896,21 @@ public class ChatServiceImpl implements ChatService {
         if (!channelIds.isEmpty()) {
             String agentPrompt = channelService.agentPrompt(channelIds, userId);
             if (StringUtils.hasText(agentPrompt)) {
-                system.append("Channel AGENT knowledge:\n").append(agentPrompt).append("\n\n");
+                system.append(prompt.render("channel", java.util.Map.of("instructions", agentPrompt))).append("\n\n");
             }
         }
         appendPrompt(system, prompt.getSystemPrompt());
+        appendPrompt(system, prompt.text("language"));
         appendPrompt(system, prompt.getRagPrompt());
         appendPrompt(system, prompt.getExpiredPrompt());
         appendPrompt(system, prompt.getToolPrompt());
         // Keep the system prompt byte-stable for the whole conversation: retrieved
         // chunks change on nearly every turn and must live at the tail, otherwise
         // the provider's prefix cache is invalidated before the first user turn.
-        system.append("""
-                \nCitation rules:
-                - Retrieved knowledge may be appended to the latest user message under "Retrieved knowledge".
-                - When a statement uses that knowledge, add a marker like [1] or [2] at the end of the sentence.
-                - The number must match the source number in the retrieved knowledge.
-                - Only cite sources you actually used. Never invent numbers or sources.
-                - If no retrieved knowledge is provided, do not add citation markers.
-                - Do not add a separate references/bibliography section; the UI renders the source list.
-                """);
+        appendPrompt(system, prompt.text("citations"));
+        if (request.requiresJson()) {
+            appendPrompt(system, prompt.text("json"));
+        }
         ObjectNode systemMessage = messages.addObject();
         systemMessage.put("role", "system");
         systemMessage.put("content", system.toString());
@@ -883,6 +940,12 @@ public class ChatServiceImpl implements ChatService {
         for (int i = 0; i < source.size(); i++) {
             ChatMessageRequest message = source.get(i);
             String content = message.content() == null ? "" : message.content();
+            if (i == lastUserIndex && !memoryBlock.isBlank()) {
+                content = memoryBlock + "\n\n" + content;
+            }
+            if (i == lastUserIndex && skill != null) {
+                content = prompt.render("skills", java.util.Map.of("skill", skill, "request", content));
+            }
             if (i == lastUserIndex && StringUtils.hasText(extraText)) {
                 content = content + (StringUtils.hasText(content) ? "\n\n" : "") + extraText;
             }
@@ -894,6 +957,9 @@ public class ChatServiceImpl implements ChatService {
                 // the same token prefix it saw originally.
                 content = content + (StringUtils.hasText(content) ? "\n\n" : "")
                         + persisted.get(i).contextText();
+            }
+            if (i == lastUserIndex && StringUtils.hasText(request.supplementalContext())) {
+                content += "\n\n" + request.supplementalContext();
             }
             boolean lastUser = i == lastUserIndex;
             String role = normalizeRole(message.role());
@@ -920,7 +986,7 @@ public class ChatServiceImpl implements ChatService {
             node.put("role", role);
             if ("user".equals(role) && !messageImages.isEmpty()) {
                 ArrayNode parts = node.putArray("content");
-                parts.addObject().put("type", "text").put("text", content.isBlank() ? "图片消息" : content);
+                parts.addObject().put("type", "text").put("text", content.isBlank() ? "Image attachment" : content);
                 for (String url : messageImages) {
                     ObjectNode part = parts.addObject();
                     part.put("type", "image_url");
@@ -937,19 +1003,20 @@ public class ChatServiceImpl implements ChatService {
         if (chunks == null || chunks.isEmpty()) {
             return "";
         }
-        StringBuilder knowledge = new StringBuilder("Retrieved knowledge:\n");
+        StringBuilder knowledge = new StringBuilder();
         int index = 1;
         for (RetrievedChunk chunk : chunks) {
             knowledge.append("[").append(index++).append("] file=").append(chunk.fileName())
                     .append("; channel=").append(chunk.channelName())
-                    .append("; page=").append(chunk.pageNumber())
-                    .append("; chunk=").append(chunk.chunkIndex());
+                    .append("; page=").append(chunk.pageNumber());
+            if (chunk.chunkIndex() != null) knowledge.append("; chunk=").append(chunk.chunkIndex());
+            if (chunk.visual() != null) knowledge.append("; image=").append(chunk.visual().imageIndex());
             if (chunk.expired()) {
-                knowledge.append("; 状态：已过期; expiration_time=").append(formatTime(chunk.expirationTime()));
+                knowledge.append("; status=expired; expiration_time=").append(formatTime(chunk.expirationTime()));
             }
             knowledge.append("\n").append(chunk.chunkText()).append("\n\n");
         }
-        return knowledge.toString();
+        return promptSettingService.getSetting().render("retrieved", java.util.Map.of("passages", knowledge.toString()));
     }
 
     private String inlineImage(ChatAttachmentRequest attachment) {
@@ -986,7 +1053,7 @@ public class ChatServiceImpl implements ChatService {
     private ChatToolLoop.StreamOutcome streamCompletion(ResolvedModel model, ArrayNode messages, String effort,
                                            SseEmitter emitter, boolean includeTools,
                                            boolean webSearchTool, boolean webFetchTool,
-                                           TraceRecorder trace) throws Exception {
+                                           TraceRecorder trace, ChatUsage usage, boolean jsonOutput) throws Exception {
         ArrayNode tools = mapper.createArrayNode();
         if (includeTools) {
             tools = webToolService.toolDefinitions(webSearchTool, webFetchTool);
@@ -1002,10 +1069,11 @@ public class ChatServiceImpl implements ChatService {
             trace.put("llm", "skipReasoning", false);
         }
         final boolean withTools = includeTools;
-        ChatProtocolClient.Result result = chatProtocolDispatcher.stream(model, messages, effort, withTools, tools,
+        ChatProtocolClient.Result result = chatProtocolDispatcher.stream(model, messages, effort, withTools, tools, jsonOutput,
                 new ChatProtocolClient.Listener() {
                     @Override
                     public void onReasoning(String delta) throws Exception {
+                        if (!delta.isEmpty()) usage.firstToken();
                         String safe = reasoningSanitizer.accept(delta);
                         if (!safe.isEmpty()) {
                             fullReasoning.append(safe);
@@ -1019,6 +1087,7 @@ public class ChatServiceImpl implements ChatService {
 
                     @Override
                     public void onText(String delta) throws Exception {
+                        if (!delta.isEmpty()) usage.firstToken();
                         String safe = textSanitizer.accept(delta);
                         if (!safe.isEmpty()) {
                             fullText.append(safe);
@@ -1040,7 +1109,7 @@ public class ChatServiceImpl implements ChatService {
                     @Override
                     public void onRequest(ObjectNode body) throws Exception {
                         if (trace != null) {
-                            trace.set("llm", "request", body);
+                            trace.set("llm", "request", VisualContext.forTrace(body));
                         }
                     }
                 });
@@ -1067,7 +1136,8 @@ public class ChatServiceImpl implements ChatService {
     private void traceRetrieval(TraceRecorder trace, RagSetting setting, List<RetrievedChunk> chunks,
                                 String hitType, float[] queryVector, List<Long> channelIds,
                                 boolean rerankUsed, long rerankMs, String rerankError) {
-        trace.put("retrieval", "strategy", "HYBRID_VECTOR");
+        trace.put("retrieval", "strategy", chunks.stream().anyMatch(c -> c.visual() != null)
+                ? "TEXT_VISUAL_RRF" : "HYBRID_VECTOR");
         trace.put("retrieval", "hitType", hitType);
         trace.put("retrieval", "topK", setting.retrievalTopK());
         trace.put("retrieval", "topN", setting.retrievalTopN());
@@ -1080,7 +1150,11 @@ public class ChatServiceImpl implements ChatService {
         ArrayNode candidates = mapper.createArrayNode();
         for (RetrievedChunk chunk : chunks) {
             ObjectNode item = candidates.addObject();
-            item.put("chunkId", chunk.id());
+            if (chunk.visual() != null) {
+                item.put("visualId", chunk.visual().id());
+                item.put("imageIndex", chunk.visual().imageIndex());
+            }
+            if (chunk.id() > 0) item.put("chunkId", chunk.id());
             item.put("documentId", chunk.documentId());
             item.put("channelId", chunk.channelId());
             item.put("channelName", chunk.channelName());
@@ -1102,14 +1176,12 @@ public class ChatServiceImpl implements ChatService {
                              bao.gabriel.cognia.system.entity.PromptSetting promptSetting, ResolvedModel model) {
         trace.put("prompt", "systemPrompt", promptSetting.getSystemPrompt());
         trace.put("prompt", "compressionPrompt", promptSetting.getCompressionPrompt());
-        trace.set("prompt", "messages", messages);
+        trace.set("prompt", "messages", VisualContext.forTrace(messages));
         int systemTokens = 0;
         int historyTokens = 0;
         int userTokens = 0;
         for (JsonNode message : messages) {
-            int tokens = bao.gabriel.cognia.common.util.TokenEstimator.estimate(
-                    message.path("content").isArray() ? message.path("content").toString()
-                            : message.path("content").asText(""));
+            int tokens = bao.gabriel.cognia.common.util.TokenEstimator.estimateMessage(message);
             String role = message.path("role").asText("");
             if ("system".equals(role)) {
                 systemTokens += tokens;

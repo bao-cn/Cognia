@@ -1,5 +1,6 @@
 package bao.gabriel.cognia.rag.service.impl;
 
+import bao.gabriel.cognia.system.service.PromptTemplates;
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
 import bao.gabriel.cognia.common.util.TokenEstimator;
 import bao.gabriel.cognia.system.service.ModelConfigService.ResolvedModel;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Budgets the chat prompt against the model context window.
@@ -34,8 +37,28 @@ public class ContextWindowManager {
     private static final int KEEP_RECENT_MESSAGES = 4;
     private static final int MAX_TRANSCRIPT_CHARS = 30000;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private PromptTemplates templates = PromptTemplates.defaults();
     private final OpenAiCompatibleClient client;
     private final ObjectMapper mapper = new ObjectMapper();
+
+    // Repeated planning requests share exactly the same old conversation.
+    // Keep only a small, short-lived per-account cache, never API credentials.
+    private record SummaryKey(Long user, Long provider, Long model, String modelName, String prompt, String text) {}
+    private record CachedSummary(String summary, long expiresAt) {}
+    private final Map<SummaryKey, CachedSummary> summaries = new LinkedHashMap<>(64, 0.75f, true);
+
+    private synchronized String lookup(SummaryKey key) {
+        long now = System.nanoTime();
+        summaries.values().removeIf(value -> value.expiresAt() - now <= 0);
+        CachedSummary hit = summaries.get(key);
+        return hit == null ? null : hit.summary();
+    }
+
+    private synchronized void remember(SummaryKey key, String summary) {
+        summaries.put(key, new CachedSummary(summary, System.nanoTime() + Duration.ofMinutes(10).toNanos()));
+        if (summaries.size() > 64) summaries.remove(summaries.keySet().iterator().next());
+    }
 
     public record Prepared(
             ArrayNode messages,
@@ -43,6 +66,7 @@ public class ContextWindowManager {
             int maxTokens,
             double compressionThreshold,
             boolean compressed,
+            int summaryTokens,
             int droppedMessages
     ) {
     }
@@ -51,6 +75,12 @@ public class ContextWindowManager {
      * Compresses (if needed) and trims {@code messages} in place.
      */
     public Prepared prepare(ArrayNode messages, ResolvedModel model, int thresholdPercent, String compressionPrompt) {
+        return prepare(messages, model, thresholdPercent, compressionPrompt, null, true);
+    }
+
+    public Prepared prepare(ArrayNode messages, ResolvedModel model, int thresholdPercent, String compressionPrompt,
+                            Long userId, boolean allowSummary) {
+        int summaryTokens = 0;
         int maxTokens = model.contextWindowOrDefault();
         int inputBudget = Math.max(MIN_INPUT_BUDGET,
                 (int) Math.floor(maxTokens * (1.0 - OUTPUT_RESERVE_RATIO)));
@@ -62,7 +92,8 @@ public class ContextWindowManager {
 
         // Note: threshold is relative to the full window, budget to the input share.
         if (used >= (int) Math.ceil(maxTokens * threshold) && messages.size() > 1) {
-            CompressionResult result = compress(messages, model, compressionPrompt);
+            CompressionResult result = compress(messages, model, compressionPrompt, userId, allowSummary);
+            summaryTokens = result.tokens();
             if (result.summary() != null) {
                 compressed = true;
                 dropped += result.dropped();
@@ -73,17 +104,17 @@ public class ContextWindowManager {
             dropped += trim(messages, inputBudget);
             used = TokenEstimator.estimateMessages(messages);
         }
-        return new Prepared(messages, used, maxTokens, threshold, compressed, dropped);
+        return new Prepared(messages, used, maxTokens, threshold, compressed, summaryTokens, dropped);
     }
 
-    private record CompressionResult(String summary, int dropped) {
+    private record CompressionResult(String summary, int dropped, int tokens) {
     }
 
-    private CompressionResult compress(ArrayNode messages, ResolvedModel model, String prompt) {
+    private CompressionResult compress(ArrayNode messages, ResolvedModel model, String prompt, Long userId, boolean allowSummary) {
         int size = messages.size();
         int keepFrom = Math.max(1, size - KEEP_RECENT_MESSAGES);
         if (keepFrom <= 1) {
-            return new CompressionResult(null, 0);
+            return new CompressionResult(null, 0, 0);
         }
         StringBuilder transcript = new StringBuilder();
         for (int i = 1; i < keepFrom; i++) {
@@ -96,15 +127,25 @@ public class ContextWindowManager {
             transcript.append(role).append(": ").append(truncate(content, 4000)).append('\n');
         }
         if (transcript.isEmpty()) {
-            return new CompressionResult(null, 0);
+            return new CompressionResult(null, 0, 0);
         }
         String text = transcript.length() > MAX_TRANSCRIPT_CHARS
                 ? transcript.substring(transcript.length() - MAX_TRANSCRIPT_CHARS)
                 : transcript.toString();
+        text = templates.render("summaryInput", Map.of("transcript", text));
+        SummaryKey key = new SummaryKey(userId, model.providerId(), model.id(), model.modelId(), prompt, text);
+        int tokens = 0;
         try {
-            String summary = summarize(model, prompt, text);
-            if (!StringUtils.hasText(summary)) {
-                return new CompressionResult(null, 0);
+            String summary = userId == null ? null : lookup(key);
+            if (summary == null) {
+                if (!allowSummary) return new CompressionResult(null, 0, 0);
+                tokens = TokenEstimator.estimate(text) + TokenEstimator.estimate(prompt);
+                summary = summarize(model, prompt, text);
+                tokens += TokenEstimator.estimate(summary);
+                if (!StringUtils.hasText(summary) || TokenEstimator.estimate(summary) >= TokenEstimator.estimate(text)) {
+                    return new CompressionResult(null, 0, tokens);
+                }
+                if (userId != null) remember(key, summary);
             }
             for (int i = keepFrom - 1; i >= 1; i--) {
                 messages.remove(i);
@@ -113,10 +154,10 @@ public class ContextWindowManager {
             summaryMessage.put("role", "system");
             summaryMessage.put("content", SUMMARY_PREFIX + "\n" + summary.trim());
             messages.insert(1, summaryMessage);
-            return new CompressionResult(summary, keepFrom - 1);
+            return new CompressionResult(summary, keepFrom - 1, tokens);
         } catch (Exception ex) {
             log.warn("Context compression failed, falling back to sliding window: {}", ex.getMessage());
-            return new CompressionResult(null, 0);
+            return new CompressionResult(null, 0, tokens);
         }
     }
 
@@ -125,9 +166,10 @@ public class ContextWindowManager {
         body.put("model", model.modelId());
         ArrayNode chatMessages = body.putArray("messages");
         chatMessages.addObject().put("role", "system").put("content", prompt);
-        chatMessages.addObject().put("role", "user").put("content", "历史对话记录：\n\n" + transcript);
+        chatMessages.addObject().put("role", "user").put("content", transcript);
         body.put("stream", false);
         body.put("temperature", 0.3);
+        body.put("max_tokens", Math.min(1024, model.maxOutputTokensOrDefault()));
 
         JsonNode response = client.postJson(model.baseUrl(), "/chat/completions", model.apiKey(), body,
                 Duration.ofSeconds(90));

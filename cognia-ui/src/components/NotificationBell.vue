@@ -48,8 +48,13 @@ async function handleReadAll(): Promise<void> {
   }
 }
 
-function openChannel(item: AppNotification) {
+function openNotification(item: AppNotification) {
   const payload = item.payload as Record<string, any> | undefined
+  if (item.type === 'TEAM_JOIN_REQUEST' && payload?.teamSlug) {
+    open.value = false
+    void router.push({ name: 'OwnerProfile', params: { identifier: payload.teamSlug }, query: { request: String(item.id) } })
+    return
+  }
   if (item.type !== 'CHANNEL_NOTIFICATION' || !payload?.channelSlug)
     return
   const owner = payload.ownerSlug
@@ -63,6 +68,8 @@ function typeLabel(type: string): string {
       return '文档超时'
     case 'TASK_FAILED':
       return '任务失败'
+    case 'TEAM_JOIN_REQUEST':
+      return '加入申请'
     case 'CHANNEL_NOTIFICATION':
       return '频道通知'
     default:
@@ -74,7 +81,7 @@ function typeLabel(type: string): string {
 <template>
   <Popover v-model:open="open">
     <PopoverTrigger as-child>
-      <Button variant="ghost" size="icon" class="relative size-8" aria-label="通知">
+      <Button variant="ghost" size="icon" class="relative size-8 shrink-0" aria-label="通知">
         <component :is="store.unread > 0 ? IconBellRinging : IconBell" class="size-4" />
         <span
           v-if="store.unread > 0"
@@ -119,7 +126,7 @@ function typeLabel(type: string): string {
             type="button"
             class="flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-muted/50"
             :class="item.read ? 'opacity-70' : ''"
-            @click="handleRead(item.id); openChannel(item)"
+            @click="handleRead(item.id); openNotification(item)"
           >
             <div class="flex items-center gap-2">
               <Badge variant="outline" class="h-5 shrink-0 px-1.5 text-[10px]">

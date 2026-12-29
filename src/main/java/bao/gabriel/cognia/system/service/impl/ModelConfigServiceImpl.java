@@ -130,6 +130,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
                 .stream().map(ModelConfig::getId).toList();
         if (rag != null && ids.stream().anyMatch(id -> Objects.equals(id, rag.getChatModelId())
                 || Objects.equals(id, rag.getEmbeddingModelId())
+                || Objects.equals(id, rag.getVisualEmbeddingModelId())
                 || Objects.equals(id, rag.getRerankModelId()))) {
             throw BusinessException.conflict("该供应商下仍有模型被检索/向量配置使用，请先调整配置");
         }
@@ -282,6 +283,14 @@ public class ModelConfigServiceImpl implements ModelConfigService {
             }
             vectorDimensionService.assertDimension(model.getDimension());
         }
+        if (ModelConfig.TYPE_VISUAL.equals(type)) {
+            if (model.getDimension() == null || model.getDimension() < 1 || model.getDimension() > 16000) {
+                throw BusinessException.badRequest("视觉向量模型需要配置 1–16000 的输出维度");
+            }
+            model.setSupportsText(true);
+            model.setSupportsVision(true);
+            model.setVisible(false);
+        }
         if (request.contextWindow() != null) {
             model.setContextWindow(request.contextWindow());
         }
@@ -303,6 +312,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         RagSetting rag = ragSettingMapper.selectById(RagSetting.SINGLETON_ID);
         if (rag != null && (Objects.equals(modelId, rag.getChatModelId())
                 || Objects.equals(modelId, rag.getEmbeddingModelId())
+                || Objects.equals(modelId, rag.getVisualEmbeddingModelId())
                 || Objects.equals(modelId, rag.getRerankModelId()))) {
             throw BusinessException.conflict("该模型正在被检索/向量配置使用，请先调整配置");
         }
@@ -325,7 +335,10 @@ public class ModelConfigServiceImpl implements ModelConfigService {
             }
             result.add(new PublicModelResponse(model.getId(), provider.getId(), provider.getName(),
                     model.getModelId(), displayName(model), model.getModelType(),
-                    model.supportsTools(), model.thinkingEnabled(), model.supportsVision()));
+                    model.supportsTools(), model.thinkingEnabled(), model.supportsVision(),
+                    model.thinkingEnabled() ? model.getReasoningEffort() : null,
+                    model.thinkingEnabled() ? List.copyOf(ResolvedModel.parseReasoningLevels(
+                            model.getReasoningLevels(), client.mapper()).keySet()) : List.of()));
         }
         return result;
     }
@@ -361,6 +374,10 @@ public class ModelConfigServiceImpl implements ModelConfigService {
     @Override
     public ResolvedModel resolveModel(Long modelId) {
         ModelConfig model = requireModel(modelId);
+        if (ModelConfig.TYPE_VISUAL.equals(model.getModelType())
+                && (!model.enabled() || !requireProvider(model.getProviderId()).enabled())) {
+            throw BusinessException.badRequest("视觉向量模型或供应商已禁用");
+        }
         return resolveRequired(model);
     }
 
@@ -494,7 +511,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
     private String normalizeType(String type) {
         String value = type == null ? ModelConfig.TYPE_CHAT : type.trim().toUpperCase(Locale.ROOT);
         return switch (value) {
-            case ModelConfig.TYPE_CHAT, ModelConfig.TYPE_EMBEDDING, ModelConfig.TYPE_RERANK -> value;
+            case ModelConfig.TYPE_CHAT, ModelConfig.TYPE_EMBEDDING, ModelConfig.TYPE_VISUAL, ModelConfig.TYPE_RERANK -> value;
             default -> throw BusinessException.badRequest("未知模型类型");
         };
     }

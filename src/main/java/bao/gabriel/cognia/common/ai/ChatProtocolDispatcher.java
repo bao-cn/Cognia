@@ -38,9 +38,14 @@ public class ChatProtocolDispatcher {
 
     public Result stream(ResolvedModel model, ArrayNode messages, String effort, boolean includeTools,
                          ArrayNode tools, Listener listener) {
+        return stream(model, messages, effort, includeTools, tools, false, listener);
+    }
+
+    public Result stream(ResolvedModel model, ArrayNode messages, String effort, boolean includeTools,
+                         ArrayNode tools, boolean jsonOutput, Listener listener) {
         ChatProtocolClient client = resolve(model);
         String extraBody = model == null ? null : model.extraBody();
-        return client.stream(new Request(model, messages, effort, includeTools, tools, extraBody), listener);
+        return client.stream(new Request(model, messages, effort, includeTools, tools, extraBody, jsonOutput), listener);
     }
 
     private ChatProtocolClient resolve(ResolvedModel model) {

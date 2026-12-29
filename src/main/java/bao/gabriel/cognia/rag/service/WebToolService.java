@@ -1,5 +1,6 @@
 package bao.gabriel.cognia.rag.service;
 
+import bao.gabriel.cognia.system.service.PromptTemplates;
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
 import bao.gabriel.cognia.common.exception.BusinessException;
 import bao.gabriel.cognia.security.SecurityCryptoService;
@@ -14,7 +15,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.net.URI;
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.HttpGet;
+import org.apache.http.impl.client.HttpClients;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,6 +34,9 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 public class WebToolService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private PromptTemplates templates = PromptTemplates.defaults();
+
 
     private static final int MAX_FETCH_CHARS = 20000;
     private static final Pattern SCRIPT = Pattern.compile("(?is)<(script|style|noscript)[^>]*>.*?</\\1>");
@@ -65,7 +74,7 @@ public class WebToolService {
             search.put("type", "function");
             ObjectNode searchFn = search.putObject("function");
             searchFn.put("name", "web_search");
-            searchFn.put("description", "Search the web for up-to-date information. Use concise keywords and cite the returned URLs.");
+            searchFn.put("description", templates.text("web_search"));
             ObjectNode searchParams = searchFn.putObject("parameters");
             searchParams.put("type", "object");
             ObjectNode searchProps = searchParams.putObject("properties");
@@ -82,7 +91,7 @@ public class WebToolService {
         fetch.put("type", "function");
         ObjectNode fetchFn = fetch.putObject("function");
         fetchFn.put("name", "web_fetch");
-        fetchFn.put("description", "Fetch a single web page and return its readable Markdown-like text.");
+        fetchFn.put("description", templates.text("web_fetch"));
         ObjectNode fetchParams = fetchFn.putObject("parameters");
         fetchParams.put("type", "object");
         ObjectNode fetchProps = fetchParams.putObject("properties");
@@ -157,20 +166,31 @@ public class WebToolService {
     }
 
     public String webFetch(String url) {
+        if (!toolSettingService.webFetchEnabled()) throw BusinessException.forbidden("网页提取已停用");
         if (!StringUtils.hasText(url) || (!url.startsWith("http://") && !url.startsWith("https://"))) {
             return "无效的 URL";
         }
-        try {
-            HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(25))
-                    .header("User-Agent", "Mozilla/5.0 (compatible; Cognia/1.0)")
-                    .header("Accept", "text/html,application/xhtml+xml,text/plain")
-                    .GET().build(), HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                return "抓取失败（HTTP " + response.statusCode() + "）";
+        // Resolve and filter the actual connection addresses (including redirect hops).
+        // Search endpoints are separately configured by the administrator.
+        var config = RequestConfig.custom().setConnectTimeout(10000).setSocketTimeout(25000)
+                .setMaxRedirects(4).build();
+        try (var fetch = HttpClients.custom().setDnsResolver(WebToolService::publicAddresses)
+                .setDefaultRequestConfig(config).disableAutomaticRetries().disableCookieManagement().build()) {
+            var request = new HttpGet(url);
+            if (request.getURI().getHost() == null || request.getURI().getUserInfo() != null) return "无效的 URL";
+            request.setHeader("User-Agent", "Mozilla/5.0 (compatible; Cognia/1.0)");
+            request.setHeader("Accept", "text/html,application/xhtml+xml,text/plain");
+            String body;
+            String contentType;
+            try (var response = fetch.execute(request)) {
+                int status = response.getStatusLine().getStatusCode();
+                if (status < 200 || status >= 300 || response.getEntity() == null) {
+                    return "抓取失败（HTTP " + status + "）";
+                }
+                var entity = response.getEntity();
+                contentType = entity.getContentType() == null ? "" : entity.getContentType().getValue();
+                body = new String(entity.getContent().readNBytes(2 * 1024 * 1024), StandardCharsets.UTF_8);
             }
-            String body = response.body();
-            String contentType = response.headers().firstValue("content-type").orElse("");
             if (contentType.contains("html")) {
                 String title = "";
                 Matcher titleMatcher = TITLE.matcher(body);
@@ -181,8 +201,26 @@ public class WebToolService {
             }
             return truncate("URL: " + url + "\n\n" + body, MAX_FETCH_CHARS);
         } catch (Exception ex) {
-            return "抓取失败：" + ex.getMessage();
+            return "抓取失败，目标地址不可访问";
         }
+    }
+
+    static InetAddress[] publicAddresses(String host) throws UnknownHostException {
+        var addresses = InetAddress.getAllByName(host);
+        for (var address : addresses) {
+            byte[] bytes = address.getAddress();
+            int first = Byte.toUnsignedInt(bytes[0]);
+            int second = Byte.toUnsignedInt(bytes[1]);
+            boolean special = bytes.length == 4
+                    ? first == 0 || first >= 224 || first == 100 && second >= 64 && second < 128
+                        || first == 198 && (second == 18 || second == 19)
+                    : (first & 0xe0) != 0x20 || first == 0x20 && second == 0x02;
+            if (special || address.isAnyLocalAddress() || address.isLoopbackAddress()
+                    || address.isSiteLocalAddress() || address.isLinkLocalAddress() || address.isMulticastAddress()) {
+                throw new UnknownHostException("仅允许访问公网网页");
+            }
+        }
+        return addresses;
     }
 
     private String htmlToText(String html) {

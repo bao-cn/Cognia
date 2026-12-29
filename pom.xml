@@ -158,6 +158,12 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Custom DNS resolver for public web-page fetches. -->
+		<dependency>
+			<groupId>org.apache.httpcomponents</groupId>
+			<artifactId>httpclient</artifactId>
+			<version>4.5.13</version>
+		</dependency>
 		<!-- Source: https://mvnrepository.com/artifact/com.amazonaws/aws-java-sdk-s3 -->
 		<dependency>
 			<groupId>com.amazonaws</groupId>
@@ -239,6 +245,22 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-resources-plugin</artifactId>
 				<executions>
+					<execution>
+						<id>copy-mail-logo</id>
+						<phase>process-resources</phase>
+						<goals>
+							<goal>copy-resources</goal>
+						</goals>
+						<configuration>
+							<outputDirectory>${project.build.outputDirectory}/mail</outputDirectory>
+							<resources>
+								<resource>
+									<directory>cognia-ui/public</directory>
+									<includes><include>logo.png</include></includes>
+								</resource>
+							</resources>
+						</configuration>
+					</execution>
 					<execution>
 						<id>copy-third-party-notices</id>
 						<phase>process-resources</phase>

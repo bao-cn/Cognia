@@ -1,5 +1,6 @@
 package bao.gabriel.cognia.system.service.impl;
 
+import bao.gabriel.cognia.system.service.PromptTemplates;
 import bao.gabriel.cognia.common.util.IdGenerator;
 
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
@@ -9,6 +10,7 @@ import bao.gabriel.cognia.rag.dto.CitationSource;
 import bao.gabriel.cognia.system.dto.chat.ChatAttachmentRequest;
 import bao.gabriel.cognia.system.dto.chat.ConversationMessageResponse;
 import bao.gabriel.cognia.system.dto.chat.ConversationSummaryResponse;
+import bao.gabriel.cognia.system.dto.chat.WorkspaceConversationPreview;
 import bao.gabriel.cognia.system.entity.ChatConversation;
 import bao.gabriel.cognia.system.entity.ChatMessage;
 import bao.gabriel.cognia.system.entity.ChatFeedback;
@@ -23,12 +25,14 @@ import bao.gabriel.cognia.system.service.ObjectStorageService;
 import bao.gabriel.cognia.system.service.RagSettingService;
 import bao.gabriel.cognia.system.service.SiteSettingService;
 import bao.gabriel.cognia.system.service.ModelConfigService.ResolvedModel;
+import bao.gabriel.cognia.common.util.TokenEstimator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -51,6 +55,9 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class ChatConversationServiceImpl implements ChatConversationService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private PromptTemplates templates = PromptTemplates.defaults();
+
 
     private final ChatConversationMapper conversationMapper;
     private final ChatMessageMapper messageMapper;
@@ -61,24 +68,23 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     private final ModelConfigService modelConfigService;
     private final ObjectStorageService objectStorageService;
     private final OpenAiCompatibleClient aiClient;
+    private final bao.gabriel.cognia.rag.service.MemoryService memory;
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private static final String TITLE_PROMPT = """
-            你是对话标题生成器。请根据用户的第一条消息和助手的回答，生成一个简洁、具体的中文对话标题。
-            要求：
-            1. 4 到 20 个汉字，最多 24 个字符；
-            2. 概括对话主题，不要复述原句，不要包含“对话”“标题”等前缀；
-            3. 不要使用引号、书名号、句号或解释；
-            4. 只输出标题本身。""";
+
 
     @Override
     @Transactional
     public ChatConversation ensure(String conversationId, Long userId, String firstMessage, Long modelId,
-                                   List<Long> channelIds) {
+                                   List<Long> channelIds, String workspaceId) {
         if (StringUtils.hasText(conversationId)) {
             ChatConversation existing = require(conversationId, userId);
             if (Boolean.TRUE.equals(existing.getArchived())) {
                 throw BusinessException.badRequest("对话已归档，请先恢复后再继续");
+            }
+            if (existing.getModelId() == null) {
+                existing.setFirstWorkspaceMessage(true);
+                existing.setTitle(title(firstMessage));
             }
             existing.setModelId(modelId);
             existing.setChannelIds(joinIds(channelIds));
@@ -89,6 +95,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         ChatConversation conversation = new ChatConversation();
         conversation.setPublicId(IdGenerator.next());
         conversation.setUserId(userId);
+        conversation.setWorkspaceId(workspaceId == null ? "default" : checkedWorkspace(workspaceId));
         conversation.setTitle(title(firstMessage));
         conversation.setModelId(modelId);
         conversation.setChannelIds(joinIds(channelIds));
@@ -98,21 +105,60 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         return conversation;
     }
 
+    private static String checkedWorkspace(String value) {
+        if ("ordinary".equals(value)) return "default"; // older clients
+        if ("default".equals(value) || "legacy".equals(value)) return value;
+        if (value == null || !value.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"))
+            throw BusinessException.badRequest("工作空间标识无效");
+        return value;
+    }
+
     @Override
-    public List<ConversationSummaryResponse> list(Long userId, boolean archived) {
+    public List<ConversationSummaryResponse> list(Long userId, boolean archived, String workspaceId, int offset) {
+        if (offset < 0) throw BusinessException.badRequest("对话偏移量无效");
+        var query = new LambdaQueryWrapper<ChatConversation>()
+                .eq(ChatConversation::getUserId, userId)
+                .eq(ChatConversation::getArchived, archived)
+                .exists("select 1 from chat_message m where m.conversation_id = chat_conversation.id and m.role = 'user'");
+        if (workspaceId != null) query.eq(ChatConversation::getWorkspaceId, checkedWorkspace(workspaceId));
+        var page = conversationMapper.selectList(query
+                .orderByDesc(ChatConversation::getPinned)
+                .orderByDesc(ChatConversation::getPinnedTime)
+                .orderByDesc(ChatConversation::getUpdateTime)
+                .orderByDesc(ChatConversation::getId)
+                .last("LIMIT 30 OFFSET " + offset));
+        if (page.isEmpty()) return List.of();
         Set<Long> favorites = favoriteMapper.selectList(new LambdaQueryWrapper<Favorite>()
                         .eq(Favorite::getUserId, userId)
-                        .eq(Favorite::getItemType, Favorite.TYPE_CONVERSATION))
+                        .eq(Favorite::getItemType, Favorite.TYPE_CONVERSATION)
+                        .in(Favorite::getConversationId, page.stream().map(ChatConversation::getId).toList()))
                 .stream().map(Favorite::getConversationId).collect(java.util.stream.Collectors.toSet());
-        return conversationMapper.selectList(new LambdaQueryWrapper<ChatConversation>()
-                        .eq(ChatConversation::getUserId, userId)
-                        .eq(ChatConversation::getArchived, archived)
-                        .orderByDesc(ChatConversation::getPinned)
-                        .orderByDesc(ChatConversation::getPinnedTime)
-                        .orderByDesc(ChatConversation::getUpdateTime)
-                        .orderByDesc(ChatConversation::getId)
-                        .last("LIMIT 100"))
-                .stream().map(conversation -> toSummary(conversation, favorites)).toList();
+        return page.stream().map(conversation -> toSummary(conversation, favorites)).toList();
+    }
+
+    @Override
+    public List<WorkspaceConversationPreview> workspacePreviews(Long userId) {
+        return conversationMapper.workspacePreviews(userId);
+    }
+
+    @Override
+    public void move(String conversationId, Long userId, String workspaceId) {
+        int updated = conversationMapper.update(null, new LambdaUpdateWrapper<ChatConversation>()
+                .eq(ChatConversation::getUserId, userId)
+                .eq(ChatConversation::getPublicId, conversationId)
+                .set(ChatConversation::getWorkspaceId, checkedWorkspace(workspaceId)));
+        if (updated == 0) throw BusinessException.notFound("对话不存在");
+    }
+
+    @Override
+    @Transactional
+    public void resetWorkspace(String workspaceId, Long userId) {
+        if ("default".equals(checkedWorkspace(workspaceId))) throw BusinessException.badRequest("无法删除默认工作空间");
+        conversationMapper.update(null, new LambdaUpdateWrapper<ChatConversation>()
+                .eq(ChatConversation::getUserId, userId)
+                .eq(ChatConversation::getWorkspaceId, workspaceId)
+                .set(ChatConversation::getWorkspaceId, "default"));
+        memory.resetWorkspace(userId, workspaceId);
     }
 
     @Override
@@ -135,9 +181,9 @@ public class ChatConversationServiceImpl implements ChatConversationService {
                         usedCitations(message.getContent(), parseCitations(message.getCitationsJson())),
                         parseAttachments(message.getAttachmentsJson()), message.getContextText(),
                         format(message.getCreateTime()), favoriteMessages.contains(message.getId()),
-                        parseMetrics(message.getMetricsJson()), feedbackByMessage.get(message.getId())))
+                        parseMetrics(message), feedbackByMessage.get(message.getId())))
                 .toList();
-        return new ConversationDetailResponse(conversation.getPublicId(), conversation.getTitle(),
+        return new ConversationDetailResponse(conversation.getPublicId(), conversation.getWorkspaceId(), conversation.getTitle(),
                 conversation.getModelId(), splitIds(conversation.getChannelIds()), messages,
                 format(conversation.getCreateTime()), format(conversation.getUpdateTime()),
                 Boolean.TRUE.equals(conversation.getArchived()));
@@ -146,7 +192,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     @Override
     @Transactional
     public Long append(String conversationId, Long userId, String role, String content, String reasoning,
-                       String citationsJson, String attachmentsJson) {
+                       String citationsJson, String attachmentsJson, String metricsJson) {
         ChatConversation conversation = requireActive(conversationId, userId);
         ChatMessage message = new ChatMessage();
         message.setConversationId(conversation.getId());
@@ -155,11 +201,44 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         message.setReasoning(reasoning);
         message.setCitationsJson(citationsJson);
         message.setAttachmentsJson(attachmentsJson);
+        message.setMetricsJson(metricsJson);
         message.setCreateTime(LocalDateTime.now());
         messageMapper.insert(message);
         conversation.setUpdateTime(message.getCreateTime());
         conversationMapper.updateById(conversation);
         return message.getId();
+    }
+
+    private ChatMessage lastQuestion(ChatConversation conversation) {
+        var message = messageMapper.selectOne(new LambdaQueryWrapper<ChatMessage>()
+                .eq(ChatMessage::getConversationId, conversation.getId())
+                .orderByDesc(ChatMessage::getId).last("LIMIT 1"));
+        if (message == null || !"user".equals(message.getRole())) {
+            throw BusinessException.conflict("对应的提问已变更或已有回复，请重新打开对话");
+        }
+        return message;
+    }
+
+    @Override
+    public Long latestUserMessageId(String conversationId, Long userId) {
+        return lastQuestion(requireActive(conversationId, userId)).getId();
+    }
+
+    @Override
+    @Transactional
+    public Long finishTurn(String conversationId, Long userId, Long userMessageId, String updatedQuestion,
+                           String content, String reasoning, String citations, String metrics) {
+        // A late disconnect and the final SSE frame may race. Only one can complete this question.
+        var conversation = requireActive(conversationId, userId);
+        conversationMapper.selectOne(new LambdaQueryWrapper<ChatConversation>()
+                .eq(ChatConversation::getId, conversation.getId()).last("FOR UPDATE"));
+        var question = lastQuestion(conversation);
+        if (!question.getId().equals(userMessageId)) throw BusinessException.conflict("提问已变更，无法追加回复");
+        if (updatedQuestion != null && !updatedQuestion.equals(question.getContent())) {
+            question.setContent(updatedQuestion);
+            messageMapper.updateById(question);
+        }
+        return append(conversationId, userId, "assistant", content, reasoning, citations, null, metrics);
     }
 
     @Override
@@ -228,6 +307,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         }
         ChatConversation conversation = new ChatConversation();
         conversation.setPublicId(IdGenerator.next());
+        conversation.setWorkspaceId(source.getWorkspaceId());
         String baseTitle = source.getTitle() == null ? "新对话" : source.getTitle();
         String suffix = " · 分支";
         conversation.setTitle(baseTitle.length() + suffix.length() <= 60
@@ -313,9 +393,10 @@ public class ChatConversationServiceImpl implements ChatConversationService {
                 body.put("temperature", 0.2);
                 body.put("max_tokens", 48);
                 ArrayNode messages = body.putArray("messages");
-                messages.addObject().put("role", "system").put("content", TITLE_PROMPT);
+                messages.addObject().put("role", "system").put("content", templates.text("title"));
                 messages.addObject().put("role", "user").put("content",
-                        "用户：\n" + truncate(userMessage, 1200) + "\n\n助手：\n" + truncate(assistantMessage, 1200));
+                        templates.render("titleInput", Map.of("user", truncate(userMessage, 1200),
+                                "assistant", truncate(assistantMessage, 1200))));
 
                 JsonNode extra = modelConfigService.extraBody(model, null);
                 if (extra != null && extra.isObject()) {
@@ -394,7 +475,7 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     }
 
     private ConversationSummaryResponse toSummary(ChatConversation conversation, Set<Long> favorites) {
-        return new ConversationSummaryResponse(conversation.getPublicId(), conversation.getTitle(),
+        return new ConversationSummaryResponse(conversation.getPublicId(), conversation.getWorkspaceId(), conversation.getTitle(),
                 conversation.getModelId(), splitIds(conversation.getChannelIds()),
                 format(conversation.getCreateTime()), format(conversation.getUpdateTime()),
                 Boolean.TRUE.equals(conversation.getPinned()), favorites.contains(conversation.getId()),
@@ -493,27 +574,25 @@ public class ChatConversationServiceImpl implements ChatConversationService {
         }
     }
 
-    @Override
-    @Transactional
-    public void updateMessageMetrics(String conversationId, Long userId, Long messageId, String metricsJson) {
-        ChatConversation conversation = requireActive(conversationId, userId);
-        if (messageId == null || !StringUtils.hasText(metricsJson)) {
-            return;
-        }
-        ChatMessage message = messageMapper.selectById(messageId);
-        if (message == null || !conversation.getId().equals(message.getConversationId())) {
-            return;
-        }
-        message.setMetricsJson(metricsJson);
-        messageMapper.updateById(message);
-    }
-
-    private Map<String, Object> parseMetrics(String json) {
+    private Map<String, Object> parseMetrics(ChatMessage message) {
+        String json = message.getMetricsJson();
         if (!StringUtils.hasText(json)) {
             return Map.of();
         }
         try {
-            return JSON.readValue(json, new TypeReference<Map<String, Object>>() {});
+            Map<String, Object> metrics = JSON.readValue(json, new TypeReference<>() {});
+            // Before usage snapshots, many replies only stored the prompt estimate.
+            // Keep the database untouched and never invent past timings or cache hits.
+            if ("assistant".equals(message.getRole()) && metrics.get("usage") == null
+                    && metrics.get("context") instanceof Map<?, ?> context
+                    && context.get("usedTokens") instanceof Number used && used.intValue() > 0) {
+                metrics.put("usage", Map.of(
+                        "promptTokens", used.intValue(),
+                        "completionTokens", TokenEstimator.estimate(message.getReasoning())
+                                + TokenEstimator.estimate(message.getContent()),
+                        "estimated", true, "cacheKnown", false, "legacy", true));
+            }
+            return metrics;
         } catch (Exception ex) {
             log.debug("Ignoring malformed message metrics: {}", ex.getMessage());
             return Map.of();

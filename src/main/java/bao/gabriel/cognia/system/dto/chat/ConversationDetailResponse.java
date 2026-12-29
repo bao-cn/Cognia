@@ -4,6 +4,7 @@ import java.util.List;
 
 public record ConversationDetailResponse(
         String id,
+        String workspaceId,
         String title,
         Long modelId,
         List<Long> channelIds,

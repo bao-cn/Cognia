@@ -21,6 +21,9 @@ public record RagSettingResponse(
         int retrievalCacheTtlMinutes,
         int retrievalCacheMaxEntries,
         boolean titleGenerationEnabled,
+        boolean visualEmbeddingEnabled,
+        Long visualEmbeddingModelId,
+        boolean visualContextEnabled,
         boolean imageEmbeddingEnabled,
         Long imageCaptionModelId,
         String imageCaptionPrompt

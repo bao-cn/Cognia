@@ -25,10 +25,11 @@ public interface ChatProtocolClient {
      * @param effort       optional reasoning label chosen for this turn
      * @param includeTools whether tool definitions should be sent
      * @param tools        OpenAI function-tool definitions
+     * @param jsonOutput prefer JSON mode when the provider supports it
      * @param extraBodyJson optional JSON object merged into the request body
      */
     record Request(ResolvedModel model, ArrayNode messages, String effort, boolean includeTools,
-                   ArrayNode tools, String extraBodyJson) {
+                   ArrayNode tools, String extraBodyJson, boolean jsonOutput) {
     }
 
     /**

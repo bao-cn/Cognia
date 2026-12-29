@@ -88,7 +88,7 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
             body.put("system", system);
         }
         body.set("messages", convertMessages(request.messages(), mapper));
-        if (model.thinkingEnabled()) {
+        if (model.thinkingEnabled() && model.maxOutputTokensOrDefault() > 1024) {
             int maxTokens = model.maxOutputTokensOrDefault();
             int budget = Math.max(1024, Math.min(maxTokens / 2, 8192));
             ObjectNode thinking = body.putObject("thinking");
@@ -292,7 +292,10 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
         } catch (Exception ex) {
             throw BusinessException.badRequest(FAILED + ex.getMessage());
         }
-        return new Result(state.content.toString(), state.reasoning.toString(), assembleCalls(state, mapper));
+        // Anthropic reports uncached input, cache writes and cache reads separately.
+        Integer input = state.input == null ? null : state.input + state.written + (state.cached == null ? 0 : state.cached);
+        return new Result(state.content.toString(), state.reasoning.toString(), assembleCalls(state, mapper),
+                input, state.output, state.cached, null);
     }
 
     private void handle(StreamState state, String eventName, String payload,
@@ -313,12 +316,14 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
         listener.onRawChunk(payload);
         String type = hasText(eventName) ? eventName : node.path("type").asText("");
         switch (type) {
+            case "message_start" -> state.usage(node.path("message").path("usage"));
+            case "message_delta" -> state.usage(node.path("usage"));
             case "content_block_start" -> startBlock(state, node);
             case "content_block_delta" -> delta(state, node, listener);
             case "message_stop" -> state.done = true;
             case "error" -> throw BusinessException.badRequest("模型服务返回错误：" + ProtocolClientSupport.errorMessage(node));
             default -> {
-                // message_start / message_delta / content_block_stop / ping
+                // content_block_stop / ping
             }
         }
     }
@@ -436,6 +441,17 @@ public class AnthropicMessagesProtocolClient implements ChatProtocolClient {
     }
 
     private static final class StreamState {
+        private Integer input, output, cached;
+        private int written;
+
+        // message_delta contains cumulative counts, not increments.
+        private void usage(JsonNode usage) {
+            if (usage.hasNonNull("input_tokens")) input = usage.get("input_tokens").asInt();
+            if (usage.hasNonNull("output_tokens")) output = usage.get("output_tokens").asInt();
+            if (usage.hasNonNull("cache_read_input_tokens")) cached = usage.get("cache_read_input_tokens").asInt();
+            if (usage.hasNonNull("cache_creation_input_tokens")) written = usage.get("cache_creation_input_tokens").asInt();
+        }
+
         private final StringBuilder content = new StringBuilder();
         private final StringBuilder reasoning = new StringBuilder();
         private final Map<Integer, ToolCall> toolCalls = new TreeMap<>();

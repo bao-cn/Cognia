@@ -21,6 +21,7 @@ public class ModelConfig extends BaseEntity {
 
     public static final String TYPE_CHAT = "CHAT";
     public static final String TYPE_EMBEDDING = "EMBEDDING";
+    public static final String TYPE_VISUAL = "VISUAL_EMBEDDING";
     public static final String TYPE_RERANK = "RERANK";
 
     @TableId(type = IdType.AUTO)

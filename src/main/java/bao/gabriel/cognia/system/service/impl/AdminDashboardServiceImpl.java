@@ -7,6 +7,11 @@ import bao.gabriel.cognia.system.dto.dashboard.ChannelInsightsResponse;
 import bao.gabriel.cognia.system.dto.dashboard.ChannelInsightsResponse.TopDocument;
 import bao.gabriel.cognia.system.mapper.TeamMemberMapper;
 import bao.gabriel.cognia.system.service.AdminDashboardService;
+import bao.gabriel.cognia.system.service.DashboardQueries;
+import bao.gabriel.cognia.common.api.PageQuery;
+import bao.gabriel.cognia.rag.ingestion.EmbeddingHealthService;
+import bao.gabriel.cognia.rag.ingestion.IngestionMetricsService;
+import bao.gabriel.cognia.rag.ingestion.IngestionSettingService;
 import bao.gabriel.cognia.system.service.ChannelService;
 import bao.gabriel.cognia.system.service.NotificationSseService;
 import bao.gabriel.cognia.system.service.ObjectStorageService;
@@ -31,6 +36,10 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final JdbcTemplate jdbc;
+    private final DashboardQueries details;
+    private final IngestionMetricsService ingestion;
+    private final EmbeddingHealthService embedding;
+    private final IngestionSettingService settings;
     private final StringRedisTemplate redis;
     private final NotificationSseService sseService;
     private final ObjectStorageService objectStorageService;
@@ -97,7 +106,8 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 SELECT count(DISTINCT user_id) FROM chat_conversation WHERE create_time >= now() - interval '7 days'
                 """, Long.class));
 
-        List<TrendPoint> trends = trends();
+        var today = java.time.LocalDate.now();
+        List<TrendPoint> trends = details.trends(today.minusDays(13), today);
         List<FileTypeStat> fileTypes = jdbc.query("""
                 SELECT COALESCE(NULLIF(lower(substring(name from '\\.([^.]+)$')), ''), 'other') AS type,
                        count(*) AS count, COALESCE(sum(size), 0) AS bytes
@@ -105,34 +115,13 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 GROUP BY 1 ORDER BY count DESC LIMIT 12
                 """, (rs, i) -> new FileTypeStat(rs.getString("type"), rs.getLong("count"), rs.getLong("bytes")));
 
-        List<ModelStat> models = jdbc.query("""
-                SELECT COALESCE(model_name, 'unknown') AS model_name, COALESCE(sum(llm_rounds), 0) AS calls,
-                       COALESCE(sum(input_tokens), 0) AS input_tokens,
-                       COALESCE(sum(output_tokens), 0) AS output_tokens,
-                       count(*) FILTER (WHERE status = 'FAILED') AS errors,
-                       COALESCE(avg(duration_ms), 0) AS avg_duration
-                FROM sys_metric_event WHERE event_type = 'QA'
-                GROUP BY 1 ORDER BY calls DESC LIMIT 12
-                """, (rs, i) -> new ModelStat(rs.getString("model_name"), rs.getLong("calls"),
-                rs.getLong("input_tokens"), rs.getLong("output_tokens"), rs.getLong("errors"),
-                rs.getLong("avg_duration")));
-        List<TokenStat> tokensByUser = jdbc.query("""
-                SELECT COALESCE(u.nickname, u.username, '未知用户') AS name,
-                       COALESCE(sum(m.input_tokens), 0) AS input_tokens,
-                       COALESCE(sum(m.output_tokens), 0) AS output_tokens,
-                       COALESCE(sum(m.embedding_tokens), 0) AS embedding_tokens
-                FROM sys_metric_event m LEFT JOIN sys_user u ON u.id = m.user_id
-                WHERE m.event_type = 'QA' GROUP BY 1 ORDER BY (sum(m.input_tokens) + sum(m.output_tokens)) DESC LIMIT 10
-                """, (rs, i) -> new TokenStat(rs.getString("name"), rs.getLong("input_tokens"),
-                rs.getLong("output_tokens"), rs.getLong("embedding_tokens")));
-        List<TokenStat> tokensByModel = jdbc.query("""
-                SELECT COALESCE(model_name, 'unknown') AS name,
-                       COALESCE(sum(input_tokens), 0) AS input_tokens,
-                       COALESCE(sum(output_tokens), 0) AS output_tokens,
-                       COALESCE(sum(embedding_tokens), 0) AS embedding_tokens
-                FROM sys_metric_event WHERE event_type = 'QA' GROUP BY 1 ORDER BY input_tokens DESC LIMIT 10
-                """, (rs, i) -> new TokenStat(rs.getString("name"), rs.getLong("input_tokens"),
-                rs.getLong("output_tokens"), rs.getLong("embedding_tokens")));
+        var top = new PageQuery();
+        top.setSize(5);
+        var models = details.usage(DashboardQueries.Group.MODEL, DashboardQueries.Order.REQUESTS, "", top)
+                .records().stream().map(row -> new ModelStat(row.key(), row.name(), row.requests(), row.calls(),
+                        row.inputTokens(), row.outputTokens(), row.errors(), row.avgDurationMs())).toList();
+        var tokensByUser = topTokens(DashboardQueries.Group.USER, top);
+        var tokensByModel = topTokens(DashboardQueries.Group.MODEL, top);
 
         List<ErrorCodeStat> errorCodes = jdbc.query("""
                 SELECT COALESCE(error_type, 'UNKNOWN') AS error_type, count(*) AS count
@@ -144,7 +133,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                   AND create_time >= current_date
                 """);
 
-        Ops ops = ops(errorsToday);
+        Ops ops = ops(errorsToday, storageBytes, files);
         List<TaskStat> tasks = jdbc.query("""
                 SELECT code, name, enabled, last_status, last_run_at, last_message
                 FROM sys_scheduled_task ORDER BY id LIMIT 20
@@ -162,78 +151,95 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
                 longValue(qa.get("today")), longValue(qa.get("week")), longValue(qa.get("month")),
                 round(qa.get("hit_rate")), round(qa.get("no_retrieval_rate")), round(qa.get("refusal_rate")),
                 recent == 0 ? 0 : Math.round((double) retained / recent * 1000d) / 10d);
-        Latency lat = new Latency(longValue(latency.get("avg_retrieval")), 0,
+        Latency lat = new Latency(longValue(latency.get("avg_retrieval")), null,
                 longValue(latency.get("avg_rerank")), longValue(latency.get("avg_qa")),
                 longValue(latency.get("p50")), longValue(latency.get("p90")), longValue(latency.get("p99")));
         return new AdminDashboardResponse(overview, lat, trends, fileTypes, models, tokensByUser, tokensByModel,
                 ops, tasks, errorCodes, LocalDateTime.now().format(TIME));
     }
 
-    private List<TrendPoint> trends() {
-        Map<String, long[]> byDate = new LinkedHashMap<>();
-        for (int i = 13; i >= 0; i--) {
-            byDate.put(LocalDateTime.now().minusDays(i).format(DATE), new long[]{0, 0, 0});
-        }
-        jdbc.query("""
-                SELECT to_char(create_time, 'YYYY-MM-DD') AS day, count(*) AS qa,
-                       COALESCE(sum(CASE WHEN retrieval_used THEN 1 ELSE 0 END), 0) AS retrieval,
-                       COALESCE(sum(llm_rounds), 0) AS llm
-                FROM sys_metric_event WHERE event_type = 'QA' AND create_time >= now() - interval '14 days'
-                GROUP BY 1 ORDER BY 1
-                """, rs -> {
-            long[] values = byDate.get(rs.getString("day"));
-            if (values != null) {
-                values[0] = rs.getLong("qa");
-                values[1] = rs.getLong("retrieval");
-                values[2] = rs.getLong("llm");
-            }
-        });
-        List<TrendPoint> result = new ArrayList<>();
-        byDate.forEach((date, values) -> result.add(new TrendPoint(date, values[0], values[1], values[2])));
-        return result;
+    private List<TokenStat> topTokens(DashboardQueries.Group group, PageQuery top) {
+        return details.usage(group, DashboardQueries.Order.TOKENS, "", top).records().stream()
+                .map(row -> new TokenStat(row.key(), row.name(), row.inputTokens(), row.outputTokens(),
+                        row.embeddingTokens())).toList();
     }
 
-    private Ops ops(long errorsToday) {
+    private Ops ops(long errorsToday, long logicalBytes, long files) {
         long dbConnections = queryLong("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()");
         long slowQueries = queryLong("""
-                SELECT count(*) FROM pg_stat_activity
-                WHERE datname = current_database() AND state = 'active'
-                  AND now() - query_start > interval '2 seconds'
+                SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()
+                AND state = 'active' AND now() - query_start > interval '2 seconds'
                 """);
-        long vectorBytes = queryLong("SELECT COALESCE(pg_total_relation_size('vector_store'), 0)");
-        long docQueue = queryLong("SELECT count(*) FROM kb_document WHERE status IN ('PENDING','PROCESSING')");
-        long scheduledEnabled = queryLong("SELECT count(*) FROM sys_scheduled_task WHERE enabled");
-        long scheduledFailed = queryLong("SELECT count(*) FROM sys_scheduled_task WHERE last_status = 'FAILED'");
+        var indexes = jdbc.queryForMap("""
+                SELECT sum(pg_relation_size(i.indexrelid)) FILTER (WHERE indrelid='document_chunk'::regclass) AS text_bytes,
+                       sum(pg_relation_size(i.indexrelid)) FILTER (WHERE indrelid='document_visual'::regclass) AS image_bytes,
+                       count(*) FILTER (WHERE NOT i.indisvalid OR NOT i.indisready) AS invalid,
+                       count(*) FILTER (WHERE indrelid='document_chunk'::regclass) AS text_indexes
+                FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_am a ON a.oid=c.relam
+                WHERE i.indrelid IN ('document_chunk'::regclass,'document_visual'::regclass) AND a.amname='hnsw'
+                """);
+        var jobs = jdbc.queryForMap("""
+                SELECT count(*) FILTER (WHERE status='QUEUED') AS waiting,
+                       count(*) FILTER (WHERE status='RUNNING') AS running,
+                       count(*) FILTER (WHERE status='RUNNING' AND lease_until < now()) AS expired,
+                       count(*) FILTER (WHERE status IN ('QUEUED','RUNNING') AND step='PARSE') AS parsing,
+                       count(*) FILTER (WHERE status IN ('QUEUED','RUNNING') AND step IN ('EMBED','VISUAL')) AS indexing,
+                       count(*) FILTER (WHERE status='QUEUED' AND attempts>0) AS retrying,
+                       count(*) FILTER (WHERE status='SUCCEEDED' AND finished_at>now()-interval '10 minutes') AS done,
+                       count(*) FILTER (WHERE %s) AS unresolved
+                FROM sys_ingestion_job j
+                """.formatted(DashboardQueries.UNRESOLVED_JOB));
+        long running = longValue(jobs.get("running")), waiting = longValue(jobs.get("waiting"));
+        long depth = running + waiting, unresolved = longValue(jobs.get("unresolved"));
+        long parsing = longValue(jobs.get("parsing")), indexing = longValue(jobs.get("indexing"));
+        var scheduled = jdbc.queryForMap("""
+                SELECT count(*) AS enabled, count(*) FILTER (WHERE last_status='FAILED') AS failed,
+                       count(*) FILTER (WHERE last_run_at IS NULL) AS pending
+                FROM sys_scheduled_task WHERE enabled
+                """);
+        long failed = longValue(scheduled.get("failed")), pending = longValue(scheduled.get("pending"));
+        var rules = settings.get();
+        var outcomes = ingestion.jobOutcomes();
+        var health = embedding.snapshot();
+        boolean unhealthy = health.unhealthy(rules.healthFailureThreshold());
+        List<String> warnings = new ArrayList<>();
         String redisMemory = "-";
-        double redisHitRate = 0;
+        Double redisHitRate = null;
         try (RedisConnection connection = redis.getConnectionFactory().getConnection()) {
-            String memory = connection.info("memory").getProperty("used_memory_human", "-");
-            redisMemory = memory;
+            redisMemory = connection.info("memory").getProperty("used_memory_human", "-");
             var stats = connection.info("stats");
             long hits = parseLong(stats.getProperty("keyspace_hits"));
             long misses = parseLong(stats.getProperty("keyspace_misses"));
-            redisHitRate = hits + misses == 0 ? 0 : Math.round((double) hits / (hits + misses) * 1000d) / 10d;
+            if (hits + misses > 0) redisHitRate = Math.round((double) hits / (hits + misses) * 1000d) / 10d;
         } catch (Exception ignored) {
-            // Redis is optional for the dashboard.
+            warnings.add("未能读取 Redis 指标");
         }
-        long minioBytes = queryLong("SELECT COALESCE(sum(size), 0) FROM kb_document WHERE status <> 'DELETED'");
-        long minioObjects = queryLong("SELECT count(*) FROM kb_document WHERE status <> 'DELETED'");
-        int lifecycleDays = 7;
+        Integer lifecycleDays = null;
         try {
             lifecycleDays = objectStorageService.getAdminSettings().tempRetentionDays();
         } catch (Exception ignored) {
+            warnings.add("未能读取对象存储配置");
         }
-        List<String> warnings = new ArrayList<>();
         if (slowQueries > 0) warnings.add("存在 " + slowQueries + " 条慢查询");
         if (errorsToday > 0) warnings.add("今日有 " + errorsToday + " 次问答失败");
-        if (scheduledFailed > 0) warnings.add(scheduledFailed + " 个计划任务最近失败");
-        if (docQueue > 20) warnings.add("文档处理队列积压 " + docQueue);
-        return new Ops("UP", "UP", sseService.onlineCount(), docQueue == 0 ? "IDLE" : "RUNNING",
-                docQueue, docQueue == 0 ? "IDLE" : "RUNNING", docQueue,
-                scheduledFailed == 0 ? "UP" : "WARN", scheduledEnabled, scheduledFailed,
-                dbConnections, vectorBytes, slowQueries, redisMemory, redisHitRate,
-                minioBytes, minioObjects, lifecycleDays, false, 0, 0, scheduledFailed, 0,
-                warnings);
+        if (failed > 0) warnings.add(failed + " 个计划任务最近失败");
+        if (depth >= rules.queueAlertDepth()) warnings.add("文档队列积压 " + depth);
+        if (unresolved > 0) warnings.add(unresolved + " 个任务失败后尚未重试");
+        if (longValue(jobs.get("expired")) > 0) warnings.add("存在租约已过期的任务");
+        if (longValue(indexes.get("invalid")) > 0 || longValue(indexes.get("text_indexes")) == 0)
+            warnings.add("HNSW 索引未就绪");
+        if (outcomes.failureRate() >= rules.failureAlertPercent()) warnings.add("近 24 小时任务失败率达到阈值");
+        if (unhealthy) warnings.add("近 10 分钟 Embedding 健康度异常");
+        long online = sseService.onlineCount();
+        return new Ops("RESPONDING", online == 0 ? "IDLE" : "CONNECTED", online,
+                parsing == 0 ? "IDLE" : "ACTIVE", parsing, indexing == 0 ? "IDLE" : "ACTIVE", indexing,
+                failed > 0 ? "WARN" : pending > 0 ? "PENDING" : "OK", longValue(scheduled.get("enabled")), failed,
+                dbConnections, longValue(indexes.get("text_bytes")), slowQueries, redisMemory, redisHitRate,
+                logicalBytes, files, lifecycleDays, true, waiting, longValue(jobs.get("done")) / 10.0,
+                outcomes.failed(), longValue(jobs.get("retrying")), running, longValue(jobs.get("expired")), unresolved, pending,
+                health.calls(), health.failures(), health.consecutiveFailures(), health.successRate(), unhealthy,
+                rules.healthFailureThreshold(), rules.queueAlertDepth(), outcomes.failureRate(), rules.failureAlertPercent(),
+                rules.alertEmailEnabled(), longValue(indexes.get("image_bytes")), longValue(indexes.get("invalid")), warnings);
     }
 
     @Override
@@ -306,12 +312,7 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
     }
 
     private long queryLong(String sql, Object... args) {
-        try {
-            Long value = jdbc.queryForObject(sql, Long.class, args);
-            return longValue(value);
-        } catch (Exception ex) {
-            return 0;
-        }
+        return longValue(jdbc.queryForObject(sql, Long.class, args));
     }
 
     private static long longValue(Object value) {

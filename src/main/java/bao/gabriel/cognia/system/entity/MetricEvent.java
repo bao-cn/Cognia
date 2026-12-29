@@ -26,6 +26,8 @@ public class MetricEvent extends CreatedEntity {
     private String modelName;
     private String status;
     private String errorType;
+    private String errorCode;
+    private String traceId;
     private Integer durationMs;
     private Boolean retrievalUsed;
     private Boolean retrievalHit;

@@ -10,6 +10,8 @@ public record UpdateToolSettingRequest(
         @Size(max = 2048) String webSearchApiKey,
         Boolean clearWebSearchApiKey,
         Boolean webFetchEnabled,
-        @Min(1) @Max(10) Integer maxResults
+        @Min(1) @Max(10) Integer maxResults,
+        @Size(max = 21) java.util.List<@jakarta.validation.constraints.NotBlank @Size(max = 32) String> disabledTools,
+        @jakarta.validation.Valid AgentSettings agent
 ) {
 }

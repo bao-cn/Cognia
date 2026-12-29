@@ -22,9 +22,14 @@ public class ChatConversation extends BaseEntity {
     @TableId(type = IdType.AUTO)
     private Long id;
     private String publicId;
+    // Only explicit moves may change the workspace of an existing conversation.
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String workspaceId;
     private Long userId;
     private String title;
     private Long modelId;
+    @TableField(exist = false)
+    private boolean firstWorkspaceMessage;
     private String channelIds;
     private Boolean pinned;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

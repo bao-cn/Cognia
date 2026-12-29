@@ -17,7 +17,7 @@ public class MetricEventServiceImpl implements MetricEventService {
 
     @Override
     public void recordQa(Long userId, Long channelId, Long conversationId, Long modelId, String modelName,
-                         String status, String errorType, long durationMs, boolean retrievalUsed,
+                         String status, String errorType, String errorCode, String traceId, long durationMs, boolean retrievalUsed,
                          boolean retrievalHit, boolean rerankUsed, int citationCount, int llmRounds,
                          boolean refused, int inputTokens, int outputTokens, int embeddingTokens,
                          long retrievalDurationMs, long rerankDurationMs,
@@ -32,6 +32,8 @@ public class MetricEventServiceImpl implements MetricEventService {
             event.setModelName(modelName);
             event.setStatus(status);
             event.setErrorType(errorType);
+            event.setErrorCode(errorCode);
+            event.setTraceId(traceId);
             event.setDurationMs((int) Math.min(Integer.MAX_VALUE, Math.max(0, durationMs)));
             event.setRetrievalUsed(retrievalUsed);
             event.setRetrievalHit(retrievalHit);

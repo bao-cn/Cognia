@@ -26,6 +26,9 @@ public record UpdateRagSettingRequest(
         @Min(1) @Max(10080) Integer retrievalCacheTtlMinutes,
         @Min(1) @Max(100000) Integer retrievalCacheMaxEntries,
         Boolean titleGenerationEnabled,
+        Boolean visualEmbeddingEnabled,
+        Long visualEmbeddingModelId,
+        Boolean visualContextEnabled,
         Boolean imageEmbeddingEnabled,
         Long imageCaptionModelId,
         @Size(max = 4000) String imageCaptionPrompt

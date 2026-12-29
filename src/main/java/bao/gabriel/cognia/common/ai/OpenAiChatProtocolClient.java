@@ -16,7 +16,6 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
@@ -48,16 +47,9 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
 
     @Override
     public Result stream(Request request, Listener listener) {
-        ResolvedModel model = request.model();
         ObjectMapper mapper = client.mapper();
         ObjectNode body = buildBody(request, mapper);
-        try {
-            listener.onRequest(body);
-        } catch (Exception ignored) {
-            // tracing hooks must never break the stream
-        }
-        HttpResponse<InputStream> response = client.stream(model.baseUrl(), PATH, model.apiKey(), body);
-        ProtocolClientSupport.ensureSuccess(response, client);
+        var response = ProtocolClientSupport.openStream(client, PATH, request, body, listener);
         return readStream(response.body(), mapper, listener);
     }
 
@@ -131,10 +123,13 @@ public class OpenAiChatProtocolClient implements ChatProtocolClient {
                 listener.onRawChunk(payload);
                 JsonNode usage = chunk.path("usage");
                 if (usage.isObject()) {
-                    promptTokens = intOrNull(usage, "prompt_tokens");
-                    completionTokens = intOrNull(usage, "completion_tokens");
-                    cacheHitTokens = intOrNull(usage, "prompt_cache_hit_tokens");
-                    cacheMissTokens = intOrNull(usage, "prompt_cache_miss_tokens");
+                    // Some compatible endpoints split cumulative usage across frames.
+                    if (usage.hasNonNull("prompt_tokens")) promptTokens = intOrNull(usage, "prompt_tokens");
+                    if (usage.hasNonNull("completion_tokens")) completionTokens = intOrNull(usage, "completion_tokens");
+                    Integer hit = intOrNull(usage, "prompt_cache_hit_tokens");
+                    if (hit == null) hit = intOrNull(usage.path("prompt_tokens_details"), "cached_tokens");
+                    if (hit != null) cacheHitTokens = hit;
+                    if (usage.hasNonNull("prompt_cache_miss_tokens")) cacheMissTokens = intOrNull(usage, "prompt_cache_miss_tokens");
                 }
                 JsonNode choice = chunk.path("choices").path(0);
                 JsonNode delta = choice.path("delta");

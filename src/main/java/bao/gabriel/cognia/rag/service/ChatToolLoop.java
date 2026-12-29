@@ -1,5 +1,6 @@
 package bao.gabriel.cognia.rag.service;
 
+import bao.gabriel.cognia.system.service.PromptTemplates;
 import bao.gabriel.cognia.rag.dto.CitationSource;
 import bao.gabriel.cognia.rag.service.trace.TraceRecorder;
 import bao.gabriel.cognia.system.service.ModelConfigService.ResolvedModel;
@@ -15,7 +16,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+
 
 /**
  * Runs the bounded tool-calling loop and owns all mutable state required by that loop.
@@ -24,8 +25,11 @@ import java.util.Set;
 @Component
 @RequiredArgsConstructor
 public class ChatToolLoop {
+    @org.springframework.beans.factory.annotation.Autowired
+    private PromptTemplates templates = PromptTemplates.defaults();
 
-    private static final int MAX_TOOL_ROUNDS = 6;
+
+    private static final int MAX_TOOL_ROUNDS = 1;
     private final ObjectMapper mapper = new ObjectMapper();
     private final WebToolService webToolService;
     private final ChatEventFactory eventFactory;
@@ -52,7 +56,6 @@ public class ChatToolLoop {
         StringBuilder answer = new StringBuilder();
         StringBuilder reasoning = new StringBuilder();
         List<CitationSource> sources = context.sources() == null ? new ArrayList<>() : new ArrayList<>(context.sources());
-        Set<String> seenToolCalls = new java.util.HashSet<>();
         boolean truncated = false;
 
         for (int round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -61,13 +64,14 @@ public class ChatToolLoop {
                 ObjectNode finalInstruction = context.messages().addObject();
                 finalInstruction.put("role", "system");
                 finalInstruction.put("content",
-                        "工具调用阶段已结束。请停止调用工具，基于以上检索结果直接给出简洁、完整的最终回答。");
+                        templates.text("finishTools"));
             }
             long llmStart = System.nanoTime();
+            context.usage().beginModel(llmStart);
             StreamOutcome outcome = context.completion().stream(context.model(), context.messages(),
                     context.effort(), context.emitter(), includeTools, context.webSearchTool(),
                     context.webFetchTool(), context.trace());
-            context.usage().add(outcome);
+            context.usage().add(outcome, context.messages(), System.nanoTime() - llmStart);
             if (context.trace() != null) {
                 context.trace().stage("llm.round" + round, llmStart, "SUCCESS");
                 context.trace().put("llm", "usage", java.util.Map.of(
@@ -81,19 +85,22 @@ public class ChatToolLoop {
                 answer.append(outcome.content());
                 break;
             }
-            if (round == MAX_TOOL_ROUNDS) {
+            if (!includeTools) {
                 truncated = true;
                 break;
             }
             ObjectNode assistant = context.messages().addObject();
             assistant.put("role", "assistant");
             assistant.put("content", outcome.content());
-            assistant.set("tool_calls", outcome.toolCalls());
-            for (JsonNode call : outcome.toolCalls()) {
+            // Ordinary chat may use one basic web action, even if the provider emits a batch.
+            ArrayNode singleCall = mapper.createArrayNode().add(outcome.toolCalls().get(0));
+            assistant.set("tool_calls", singleCall);
+            for (JsonNode call : singleCall) {
                 String id = call.path("id").asText();
                 String name = call.path("function").path("name").asText();
                 String arguments = call.path("function").path("arguments").asText("{}");
-                if (!seenToolCalls.add(name + ":" + arguments)) {
+                if (!(context.webSearchTool() && "web_search".equals(name))
+                        && !(context.webFetchTool() && "web_fetch".equals(name))) {
                     truncated = true;
                     break;
                 }
@@ -108,8 +115,9 @@ public class ChatToolLoop {
                     toolError = ex.getMessage();
                     output = "工具执行失败：" + ex.getMessage();
                 }
+                context.usage().addTool(System.nanoTime() - toolStart);
                 if (context.trace() != null) {
-                    traceTool(context.trace(), round, name, id, arguments, output, toolError,
+                    traceTool(context.trace(), round, name, id, arguments, output, toolError, toolStart,
                             (System.nanoTime() - toolStart) / 1_000_000);
                 }
                 List<CitationSource> webSources = webCitations(name, output, sources.size() + 1);
@@ -132,7 +140,7 @@ public class ChatToolLoop {
     }
 
     private void traceTool(TraceRecorder trace, int round, String name, String id, String arguments,
-                           String output, String error, long durationMs) {
+                           String output, String error, long toolStart, long durationMs) {
         ObjectNode tools = trace.section("tools");
         ArrayNode calls = tools.get("calls") instanceof ArrayNode array ? array : tools.putArray("calls");
         ObjectNode call = calls.addObject();
@@ -147,6 +155,7 @@ public class ChatToolLoop {
             valid = false;
         }
         call.put("argumentsValid", valid);
+        call.put("startMs", trace.relativeMillis(toolStart));
         call.put("durationMs", durationMs);
         call.put("output", truncate(output, 4000));
         call.put("error", error);

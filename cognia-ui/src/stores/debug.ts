@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { useUserStore } from './user'
+import type { Timeline } from '@/lib/trace-timeline'
+import { computed, ref, watch } from 'vue'
 import { debugApi } from '@/api'
 import type { DebugSetting } from '@/types/api'
 
@@ -14,6 +16,27 @@ export const useDebugStore = defineStore('debug', () => {
   const loading = ref(false)
   const loaded = ref(false)
   const drawerOpen = ref(false)
+  const user = useUserStore()
+  // Agent arguments and results can contain local file data. Keep them only
+  // in this renderer session and never post them to the admin trace endpoint.
+  const local = ref<Timeline>()
+  const recent = ref<Timeline[]>([])
+  function track(timeline: Timeline) {
+    if (!enabled.value || !user.isAdmin || user.profile?.username !== hardcodedUsername.value) return
+    recent.value = [timeline, ...recent.value].slice(0, 20)
+  }
+  function showLocal(timeline: Timeline) {
+    traceId.value = null
+    local.value = timeline
+    drawerOpen.value = true
+  }
+  watch(() => user.profile?.id, () => {
+    drawerOpen.value = false
+    recent.value = []
+    local.value = undefined
+  })
+  watch(enabled, value => { if (!value) recent.value = [] })
+  watch(drawerOpen, open => { if (!open) local.value = undefined })
   const traceId = ref<string | null>(null)
   /** false = 精简模式, true = 完整 raw 模式 (shows prompt/messages/raw chunks). */
   const fullRaw = ref(false)
@@ -46,11 +69,13 @@ export const useDebugStore = defineStore('debug', () => {
   }
 
   function openList() {
+    local.value = undefined
     traceId.value = null
     drawerOpen.value = true
   }
 
   function showTrace(id: string) {
+    local.value = undefined
     traceId.value = id
     drawerOpen.value = true
   }
@@ -78,6 +103,7 @@ export const useDebugStore = defineStore('debug', () => {
     loading,
     loaded,
     isActive,
+    local, recent, track, showLocal,
     drawerOpen,
     traceId,
     fullRaw,

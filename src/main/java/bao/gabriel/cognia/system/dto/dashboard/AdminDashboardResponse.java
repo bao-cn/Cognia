@@ -28,7 +28,7 @@ public record AdminDashboardResponse(
     ) {}
 
     public record Latency(
-            long avgRetrievalMs, long avgVectorMs, long avgRerankMs,
+            long avgRetrievalMs, Long avgVectorMs, long avgRerankMs,
             long avgQaMs, long p50QaMs, long p90QaMs, long p99QaMs
     ) {}
 
@@ -36,10 +36,10 @@ public record AdminDashboardResponse(
 
     public record FileTypeStat(String type, long count, long bytes) {}
 
-    public record ModelStat(String modelName, long calls, long inputTokens, long outputTokens,
+    public record ModelStat(String key, String modelName, long requests, long calls, long inputTokens, long outputTokens,
                             long errors, long avgDurationMs) {}
 
-    public record TokenStat(String name, long inputTokens, long outputTokens, long embeddingTokens) {}
+    public record TokenStat(String key, String name, long inputTokens, long outputTokens, long embeddingTokens) {}
 
     public record Ops(
             String apiStatus, String sseStatus, long sseOnline,
@@ -47,10 +47,15 @@ public record AdminDashboardResponse(
             String vectorWorkerStatus, long vectorQueue,
             String scheduledStatus, long scheduledEnabled, long scheduledFailed,
             long dbConnections, long vectorIndexBytes, long slowQueries,
-            String redisMemory, double redisHitRate,
-            long minioStorageBytes, long minioObjects, int lifecycleDays,
+            String redisMemory, Double redisHitRate,
+            long minioStorageBytes, long minioObjects, Integer lifecycleDays,
             boolean queueAvailable, long queueBacklog, double queueConsumeRate,
             long queueFailed, long queueRetry,
+            long queueRunning, long queueExpired, long queueUnresolved, long scheduledNeverRun,
+            int embeddingCalls, int embeddingFailures, int consecutiveFailures, Double embeddingSuccessRate,
+            boolean embeddingUnhealthy, int healthFailureThreshold, int queueAlertDepth,
+            double jobFailureRate, int failureAlertPercent, boolean alertEmailEnabled,
+            long visualIndexBytes, long invalidIndexes,
             List<String> warnings
     ) {}
 

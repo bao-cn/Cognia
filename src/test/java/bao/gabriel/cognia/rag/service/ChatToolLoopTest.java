@@ -44,6 +44,7 @@ class ChatToolLoopTest {
                 ObjectNode call = calls.addObject();
                 call.put("id", "call-1");
                 call.putObject("function").put("name", "web_search").put("arguments", "{\"query\":\"x\"}");
+                calls.addObject().put("id", "second").putObject("function").put("name", "web_search").put("arguments", "{}");
                 return new ChatToolLoop.StreamOutcome("", "", calls, 10, 2, 5, 5);
             }
             return new ChatToolLoop.StreamOutcome("答案[1]", "thinking", mapper.createArrayNode(), 10, 2, 5, 5);
@@ -61,7 +62,15 @@ class ChatToolLoopTest {
         assertEquals("https://example.com", source.url());
         assertEquals(1, source.index());
         assertEquals(2, usage.llmRounds());
+        assertEquals(1, messages.get(0).path("tool_calls").size());
+        verify(web, org.mockito.Mockito.times(1)).execute(anyString(), anyString(), anyString());
         assertEquals(20, usage.promptTokens());
+        var snapshot = usage.snapshot(null, 0);
+        assertEquals(1, snapshot.path("toolSteps").asInt());
+        assertEquals(10, snapshot.path("cacheMissTokens").asInt());
+        assertEquals(4, snapshot.path("completionTokens").asInt());
+        assertEquals(10, usage.lastInput());
+        assertTrue(snapshot.path("cacheKnown").asBoolean());
         verify(web).execute("web_search", "{\"query\":\"x\"}", "key");
     }
 

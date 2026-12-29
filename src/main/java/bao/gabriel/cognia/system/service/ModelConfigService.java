@@ -68,6 +68,13 @@ public interface ModelConfigService {
             return contextWindow == null || contextWindow < 1000 ? 32000 : contextWindow;
         }
 
+        public ResolvedModel limitOutput(Integer limit) {
+            if (limit == null || limit >= maxOutputTokensOrDefault()) return this;
+            return new ResolvedModel(id, providerId, providerName, vendor, baseUrl, apiKey, protocol, modelId,
+                    modelType, supportsTools, supportsText, thinkingEnabled, supportsVision, reasoningEffort,
+                    reasoningLevels, extraBody, dimension, contextWindow, limit);
+        }
+
         public int maxOutputTokensOrDefault() {
             return maxOutputTokens == null || maxOutputTokens < 1 ? 4096 : maxOutputTokens;
         }

@@ -5,9 +5,12 @@ public record PromptSettingResponse(
         String ragPrompt,
         String expiredPrompt,
         String toolPrompt,
+        String agentPlanPrompt,
+        String agentAnswerPrompt,
         String botSystemPrompt,
         String compressionPrompt,
         String imageCaptionPrompt,
+        java.util.Map<String, String> templates,
         String updatedAt
 ) {
 }

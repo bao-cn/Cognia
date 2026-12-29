@@ -18,19 +18,18 @@ const visible = computed(() => debugStore.isActive && userStore.isAdmin)
       <TooltipTrigger as-child>
         <Button
           type="button"
-          class="fixed bottom-6 right-6 z-40 h-11 gap-2 rounded-full border-primary/30 bg-primary px-4 text-primary-foreground shadow-lg shadow-primary/25 transition-transform hover:scale-[1.03]"
+          variant="ghost" size="icon" class="relative size-8 shrink-0"
           aria-label="打开开发链路"
           @click="debugStore.toggleDrawer()"
         >
-          <span class="relative flex size-2">
+          <span class="absolute right-1 top-1 flex size-1.5">
             <span class="absolute inline-flex size-full animate-ping rounded-full bg-emerald-300 opacity-70"></span>
-            <span class="relative inline-flex size-2 rounded-full bg-emerald-300"></span>
+            <span class="relative inline-flex size-1.5 rounded-full bg-emerald-300"></span>
           </span>
           <IconActivity class="size-4" />
-          <span class="text-xs font-medium">开发链路</span>
         </Button>
       </TooltipTrigger>
-      <TooltipContent side="left" class="text-xs">
+      <TooltipContent side="bottom" class="text-xs">
         查看 {{ debugStore.hardcodedUsername }} 的全部对话链路记录
       </TooltipContent>
     </Tooltip>
