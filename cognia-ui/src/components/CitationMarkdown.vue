@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, createVNode, nextTick, onBeforeUnmount, onMounted, ref, render, watch } from 'vue'
+import { computed, createVNode, provide, nextTick, onBeforeUnmount, onMounted, ref, render, watch } from 'vue'
+import type { Download } from '@/api/desktop-agent'
 import Markdown from './Markdown.vue'
 import type { CitationSource } from '@/api/chat'
 import WebCitationHover from './WebCitationHover.vue'
 
 const props = defineProps<{
   text: string
+  account?: string
+  downloads?: Download[]
   citations?: CitationSource[]
   streaming?: boolean
 }>()
 
+provide('markdown-outputs', props)
 const emit = defineEmits<{ cite: [index: number] }>()
 const displayText = computed(() => {
   const available = new Set((props.citations ?? []).map(item => item.index))

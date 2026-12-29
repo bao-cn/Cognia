@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { onMounted, ref, watch } from 'vue'
 
 const props = withDefaults(defineProps<{ value: string; size?: number }>(), { size: 188 })
@@ -10,7 +11,7 @@ function loadScript(): Promise<void> {
   if (!loading) {
     loading = new Promise((resolve, reject) => {
       const script = document.createElement('script')
-      script.src = '/vendor/qrcode.js'
+      script.src = resourceUrl('/vendor/qrcode.js')
       script.onload = () => resolve()
       script.onerror = () => reject(new Error('二维码组件加载失败'))
       document.head.appendChild(script)

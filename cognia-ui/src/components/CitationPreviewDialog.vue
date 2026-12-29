@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { IconDownload, IconExternalLink, IconFileAlert, IconLoader2 } from '@tabler/icons-vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -52,7 +53,7 @@ function loadScript(src: string) {
     return existing
   const promise = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = src
+    script.src = resourceUrl(src)
     script.onload = () => resolve()
     script.onerror = () => reject(new Error(`加载预览组件失败：${src}`))
     document.head.appendChild(script)

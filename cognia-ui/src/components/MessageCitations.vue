@@ -7,6 +7,7 @@ import {
   IconFileText,
   IconLink,
 } from '@tabler/icons-vue'
+import { Trace, TraceCollapsible, TraceCollapsibleTrigger, TraceCollapsibleContent, TraceLine, TraceTitle, TraceIcon } from '@/components/ui/trace'
 import type { CitationSource } from '@/api/chat'
 
 const props = defineProps<{
@@ -24,6 +25,7 @@ interface CitationGroup {
   sources: CitationSource[]
 }
 
+const open = ref(false)
 const showAll = ref(false)
 const expanded = ref(new Set<string>())
 
@@ -90,6 +92,7 @@ async function reveal(index: number) {
   const group = groups.value.find(item => item.indexes.includes(index))
   if (!group)
     return
+  open.value = true
   if (groups.value.indexOf(group) >= 5)
     showAll.value = true
   expanded.value = new Set([...expanded.value, group.key])
@@ -104,75 +107,80 @@ watch(() => props.revealIndex, value => {
 </script>
 
 <template>
-  <section v-if="groups.length" class="mt-2 text-xs">
-    <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-      <IconLink class="size-3" />
-      <span>引用 {{ groups.length }}</span>
-      <button
-        v-if="hasMore"
-        type="button"
-        class="ml-1 inline-flex items-center gap-0.5 rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
-        @click="showAll = !showAll"
-      >
-        {{ showAll ? '收起' : `展开全部（${groups.length}）` }}
-        <IconChevronUp v-if="showAll" class="size-3" />
-        <IconChevronDown v-else class="size-3" />
-      </button>
-    </div>
-
-    <TransitionGroup tag="ul" name="citation-list" class="mt-1 divide-y rounded-lg border">
-      <li
-        v-for="group in visibleGroups"
-        :id="elementId(group)"
-        :key="group.key"
-        class="citation-row transition-colors"
-      >
-        <div class="flex items-center gap-2 px-2 py-1.5">
-          <button
-            type="button"
-            class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-            @click="toggleSnippet(group.key)"
+  <Trace v-if="groups.length" class="mt-2 text-xs">
+    <TraceCollapsible v-model:open="open">
+      <TraceCollapsibleTrigger>
+        <TraceLine>
+          <TraceIcon><IconLink /></TraceIcon>
+          <TraceTitle>引用了 {{ groups.length }} 个来源</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <TransitionGroup tag="ul" name="citation-list" class="mt-1 divide-y rounded-lg border">
+          <li
+            v-for="group in visibleGroups"
+            :id="elementId(group)"
+            :key="group.key"
+            class="citation-row transition-colors"
           >
-            <span class="inline-flex size-5 shrink-0 items-center justify-center rounded bg-primary/10 text-[10px] font-semibold text-primary">
-              {{ group.primary.index }}
-            </span>
-            <span class="truncate text-[11px] font-medium">{{ title(group) }}</span>
-            <span class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{{ typeLabel(group) }}</span>
-            <span v-if="group.indexes.length > 1" class="shrink-0 text-[10px] text-muted-foreground">
-              +{{ group.indexes.length - 1 }}
-            </span>
-          </button>
-          <a
-            v-if="isWeb(group) && group.primary.url"
-            :href="group.primary.url"
-            target="_blank"
-            rel="noreferrer"
-            class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="打开网页"
-            @click.stop
-          >
-            <IconExternalLink class="size-3.5" />
-          </a>
-          <button
-            v-else
-            type="button"
-            class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            title="查看原文"
-            @click="emit('preview', group.primary)"
-          >
-            <IconFileText class="size-3.5" />
-          </button>
-        </div>
-        <div class="citation-snippet" :class="{ open: expanded.has(group.key) }">
-          <div class="overflow-hidden">
-            <p v-if="group.primary.snippet" data-i18n-skip class="px-8 pb-2 text-[11px] leading-4 text-muted-foreground">
-              {{ group.primary.snippet }}
-            </p>
-          </div>
-        </div>
-      </li>
-    </TransitionGroup>
-  </section>
+            <div class="flex items-center gap-2 px-2 py-1.5">
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                @click="toggleSnippet(group.key)"
+              >
+                <span class="inline-flex size-5 shrink-0 items-center justify-center rounded bg-primary/10 text-[10px] font-semibold text-primary">
+                  {{ group.primary.index }}
+                </span>
+                <span class="truncate text-[11px] font-medium">{{ title(group) }}</span>
+                <span class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">{{ typeLabel(group) }}</span>
+                <span v-if="group.indexes.length > 1" class="shrink-0 text-[10px] text-muted-foreground">
+                  +{{ group.indexes.length - 1 }}
+                </span>
+              </button>
+              <a
+                v-if="isWeb(group) && group.primary.url"
+                :href="/^https?:\/\//i.test(group.primary.url || '') ? group.primary.url : undefined"
+                target="_blank"
+                rel="noreferrer"
+                class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                title="打开网页"
+                @click.stop
+              >
+                <IconExternalLink class="size-3.5" />
+              </a>
+              <button
+                v-else
+                type="button"
+                class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                title="查看原文"
+                @click="emit('preview', group.primary)"
+              >
+                <IconFileText class="size-3.5" />
+              </button>
+            </div>
+            <div class="citation-snippet" :class="{ open: expanded.has(group.key) }">
+              <div class="overflow-hidden">
+                <p v-if="group.primary.snippet" data-i18n-skip class="px-8 pb-2 text-[11px] leading-4 text-muted-foreground">
+                  {{ group.primary.snippet }}
+                </p>
+              </div>
+            </div>
+          </li>
+        </TransitionGroup>
+        <button
+          v-if="hasMore"
+          type="button"
+          class="ml-1 inline-flex items-center gap-0.5 rounded px-1 py-0.5 transition-colors hover:bg-muted hover:text-foreground"
+          @click="showAll = !showAll"
+        >
+          {{ showAll ? '收起' : `展开全部（${groups.length}）` }}
+          <IconChevronUp v-if="showAll" class="size-3" />
+          <IconChevronDown v-else class="size-3" />
+        </button>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  </Trace>
 </template>
 
 <style scoped>

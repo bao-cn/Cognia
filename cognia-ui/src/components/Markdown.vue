@@ -2,7 +2,9 @@
 import { Markdown } from '@comark/vue'
 import { computed, provide } from 'vue'
 import MarkdownCodeBlock from './MarkdownCodeBlock.vue'
+import MarkdownImage from './MarkdownImage.vue'
 import MarkdownLink from './MarkdownLink.vue'
+import { cjkFriendlyPlugin } from '@/lib/markdown-plugins'
 
 const props = defineProps<{
   text: string
@@ -32,7 +34,8 @@ provide('markdown-open-fence', openFence)
       <Markdown
         class="typeset typeset-docs"
         :value="text"
-        :components="{ pre: MarkdownCodeBlock, a: MarkdownLink }"
+        :components="{ pre: MarkdownCodeBlock, a: MarkdownLink, img: MarkdownImage }"
+        :plugins="[cjkFriendlyPlugin]"
         :streaming="streaming"
       />
     </Suspense>
