@@ -22,6 +22,14 @@ public record RetrievedChunk(
         String embeddingModel,
         LocalDateTime expirationTime,
         boolean expired,
-        double score
+        double score,
+        Visual visual
 ) {
+    public record Visual(long id, int imageIndex) {}
+
+    public RetrievedChunk ranked(double rank, Visual source) {
+        return new RetrievedChunk(id, documentId, channelId, channelName, channelSlug, ownerType, ownerId,
+                channelPublic, fileName, chunkText, chunkIndex, pageNumber, title, author, documentType, s3Path,
+                embeddingModel, expirationTime, expired, rank, source);
+    }
 }

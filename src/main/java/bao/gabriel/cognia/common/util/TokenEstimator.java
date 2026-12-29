@@ -44,7 +44,14 @@ public final class TokenEstimator {
             return 0;
         }
         int tokens = MESSAGE_OVERHEAD;
-        tokens += estimate(message.path("content").asText(""));
+        JsonNode content = message.path("content");
+        if (content.isArray()) {
+            for (JsonNode part : content) {
+                tokens += part.has("image_url") ? 1024 : estimate(part.path("text").asText(""));
+            }
+        } else {
+            tokens += estimate(content.asText(""));
+        }
         if (message.hasNonNull("tool_calls")) {
             tokens += estimate(message.path("tool_calls").toString());
         }
