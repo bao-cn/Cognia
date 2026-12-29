@@ -48,9 +48,30 @@ AGENT.md
 
 ### Local test artifacts / secrets ###
 .tmp/
+.tmp*
 .2fa.json
 .token
 .token2
 .token3
 .tokens
 .tmp-ui*/
+
+### Local tooling caches and downloaded archives ###
+.home/
+.npm-cache/
+.chrome*/
+*.tgz
+*.tar.gz
+*.zip
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+
+### Frontend static export caches ###
+cognia-web/.next/
+cognia-web/out/
