@@ -13,15 +13,28 @@ public class IngestionMetricsService {
     private final JdbcTemplate jdbcTemplate;
     private final EmbeddingHealthService healthService;
     private final VectorIndexService indexService;
-    private final IngestionQueueService queueService;
+    private final IngestionSettingService settingService;
+
+    public record JobOutcomes(int succeeded, int failed) {
+        public double failureRate() {
+            int total = succeeded + failed;
+            return total == 0 ? 0 : failed * 100.0 / total;
+        }
+    }
+
+    public JobOutcomes jobOutcomes() {
+        return jdbcTemplate.queryForObject("""
+                SELECT count(*) FILTER (WHERE status = 'SUCCEEDED'),
+                       count(*) FILTER (WHERE status = 'DEAD')
+                FROM sys_ingestion_job WHERE finished_at > NOW() - INTERVAL '24 hours'
+                """, (rs, row) -> new JobOutcomes(rs.getInt(1), rs.getInt(2)));
+    }
 
     public Map<String, Object> metrics() {
         Integer queueDepth = count("SELECT count(*) FROM sys_ingestion_job WHERE status = 'QUEUED'");
         Integer running = count("SELECT count(*) FROM sys_ingestion_job WHERE status = 'RUNNING'");
         Integer dead = count("SELECT count(*) FROM sys_ingestion_job WHERE status = 'DEAD'");
-        Integer success = count("SELECT count(*) FROM sys_ingestion_job WHERE status = 'SUCCEEDED' AND finished_at > NOW() - INTERVAL '24 hours'");
-        Integer failed = count("SELECT count(*) FROM sys_ingestion_job WHERE status = 'DEAD' AND finished_at > NOW() - INTERVAL '24 hours'");
-        double failureRate = success + failed == 0 ? 0 : failed * 100.0 / (success + failed);
+        var outcomes = jobOutcomes();
         Double avg = jdbcTemplate.queryForObject("""
                 SELECT COALESCE(avg(EXTRACT(EPOCH FROM (finished_at - started_at)) * 1000), 0)
                 FROM sys_ingestion_job WHERE finished_at IS NOT NULL AND finished_at > NOW() - INTERVAL '24 hours'
@@ -47,8 +60,8 @@ public class IngestionMetricsService {
                 FROM sys_embedding_health WHERE create_time > NOW() - INTERVAL '24 hours'
                 GROUP BY model_label ORDER BY calls DESC
                 """);
-        double healthRate = healthService.successRate();
-        boolean healthy = healthRate >= 90;
+        var health = healthService.snapshot();
+        int threshold = settingService.get().healthFailureThreshold();
         List<Map<String, Object>> failures = jdbcTemplate.queryForList("""
                 SELECT id, document_id, channel_id, step, status, attempts, error_message, created_at
                 FROM sys_ingestion_job WHERE status = 'DEAD' ORDER BY id DESC LIMIT 20
@@ -57,14 +70,16 @@ public class IngestionMetricsService {
         result.put("queueDepth", queueDepth);
         result.put("running", running);
         result.put("dead", dead);
-        result.put("succeeded24h", success);
-        result.put("failed24h", failed);
-        result.put("failureRate", failureRate);
+        result.put("succeeded24h", outcomes.succeeded());
+        result.put("failed24h", outcomes.failed());
+        result.put("failureRate", outcomes.failureRate());
         result.put("avgLatencyMs", avg == null ? 0 : avg);
         result.put("p95LatencyMs", p95 == null ? 0 : p95);
-        result.put("embeddingSuccessRate", healthRate);
-        result.put("embeddingHealthy", healthy);
-        result.put("consecutiveFailures", healthService.consecutiveFailures());
+        result.put("embeddingCalls", health.calls());
+        result.put("embeddingFailures", health.failures());
+        result.put("embeddingSuccessRate", health.successRate());
+        result.put("embeddingHealthy", health.calls() == 0 ? null : !health.unhealthy(threshold));
+        result.put("consecutiveFailures", health.consecutiveFailures());
         result.put("byChannel", byChannel);
         result.put("byModel", byModel);
         result.put("index", indexService.status());

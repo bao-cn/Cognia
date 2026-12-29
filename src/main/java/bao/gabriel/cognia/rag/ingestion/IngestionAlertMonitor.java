@@ -35,28 +35,22 @@ public class IngestionAlertMonitor {
             alert("queue", "文档处理队列积压",
                     "当前队列深度 " + depth + "，已超过阈值 " + setting.queueAlertDepth() + "。");
         }
-        double failureRate = failureRate();
+        double failureRate = metricsService.jobOutcomes().failureRate();
         if (failureRate >= setting.failureAlertPercent()) {
             alert("failure", "文档处理失败率升高",
                     String.format("近 24 小时失败率 %.1f%%，已超过阈值 %d%%。", failureRate, setting.failureAlertPercent()));
         }
-        double health = healthService.successRate();
-        if (health < 90 || healthService.consecutiveFailures() >= setting.healthFailureThreshold()) {
+        var health = healthService.snapshot();
+        int threshold = setting.healthFailureThreshold();
+        if (health.unhealthy(threshold)) {
             alert("health", "Embedding 服务健康度异常",
-                    String.format("近 10 分钟成功率 %.1f%%，连续失败 %d 次。", health, healthService.consecutiveFailures()));
+                    String.format("近 10 分钟调用 %d 次，失败 %d 次，成功率 %.2f%%，当前连续失败 %d 次。"
+                                    + "成功率低于 90%% 或连续失败达到 %d 次时告警。",
+                            health.calls(), health.failures(), health.successRate(), health.consecutiveFailures(), threshold));
         }
-    }
-
-    private double failureRate() {
-        Object value = metricsService.metrics().get("failureRate");
-        return value instanceof Number number ? number.doubleValue() : 0;
     }
 
     private void alert(String key, String subject, String message) {
-        Instant last = lastSent.get(key);
-        if (last != null && Duration.between(last, Instant.now()).toMinutes() < 30) {
-            return;
-        }
         try {
             var current = settingService.get();
             var recipients = recipientService.opsEmails(current.alertRoleCode(), current.getAlertRecipient());
@@ -65,10 +59,17 @@ public class IngestionAlertMonitor {
                 return;
             }
             for (String recipient : recipients) {
-                emailService.sendAlert(recipient, subject, message);
+                String delivery = key + ":" + recipient;
+                Instant last = lastSent.get(delivery);
+                if (last != null && Duration.between(last, Instant.now()).toMinutes() < 30) continue;
+                try {
+                    emailService.sendAlert(recipient, subject, message);
+                    lastSent.put(delivery, Instant.now());
+                    log.info("Ingestion alert sent: {}", subject);
+                } catch (Exception ex) {
+                    log.warn("Ingestion alert not sent: {} ({})", subject, ex.getClass().getSimpleName());
+                }
             }
-            lastSent.put(key, Instant.now());
-            log.info("Ingestion alert sent: {}", subject);
         } catch (Exception ex) {
             log.warn("Ingestion alert email failed: {}", ex.getMessage());
         }

@@ -53,20 +53,21 @@ public class DeletedOwnerCleanupHandler implements TaskHandler {
         int limit = Math.max(1, Math.min(batchSize, 1000));
 
         int users = 0;
-        int teams = 0;
+        int teams = 0, failures = 0;
         for (User user : userMapper.selectDeletedPendingFileCleanup(limit)) {
             if (cleanupOwner("USER", user.getId(), user.getUsername())) {
                 userMapper.markFilesCleaned(user.getId(), LocalDateTime.now());
                 users++;
-            }
+            } else failures++;
         }
         for (Team team : teamMapper.selectDeletedPendingFileCleanup(limit)) {
             if (cleanupOwner("TEAM", team.getId(), null)) {
                 teamMapper.markFilesCleaned(team.getId(), LocalDateTime.now());
                 teams++;
-            }
+            } else failures++;
         }
-        return TaskResult.success("清理已注销用户 " + users + " 个、团队 " + teams + " 个");
+        String result = "清理已注销用户 " + users + " 个、团队 " + teams + " 个";
+        return failures == 0 ? TaskResult.success(result) : TaskResult.failure(result + "，失败 " + failures + " 个");
     }
 
     private boolean cleanupOwner(String ownerType, Long ownerId, String username) {

@@ -6,6 +6,8 @@ import bao.gabriel.cognia.rag.ingestion.IngestionJob;
 import bao.gabriel.cognia.rag.ingestion.IngestionJobMapper;
 import bao.gabriel.cognia.rag.ingestion.IngestionQueueService;
 import bao.gabriel.cognia.rag.service.EmbeddingService;
+import bao.gabriel.cognia.rag.visual.VisualIndexService;
+import bao.gabriel.cognia.system.service.RagSettingService;
 import bao.gabriel.cognia.security.SecurityUtils;
 import bao.gabriel.cognia.system.dto.channel.ChannelDetailResponse;
 import bao.gabriel.cognia.system.dto.channel.ChannelEmbeddingJobResponse;
@@ -39,6 +41,8 @@ import java.util.Map;
 public class ChannelEmbeddingController {
 
     private final ChannelService channelService;
+    private final VisualIndexService visualIndex;
+    private final RagSettingService ragSettings;
     private final ChannelMapper channelMapper;
     private final KbDocumentMapper documentMapper;
     private final IngestionJobMapper jobMapper;
@@ -56,7 +60,7 @@ public class ChannelEmbeddingController {
                 .orderByDesc(IngestionJob::getId)
                 .last("LIMIT 100"));
         Map<Long, List<IngestionJob>> byDocument = new LinkedHashMap<>();
-        for (IngestionJob job : jobs) {
+        for (IngestionJob job : jobMapper.latestByDocument(channelId)) {
             byDocument.computeIfAbsent(job.getDocumentId(), key -> new ArrayList<>()).add(job);
         }
         Map<Long, long[]> chunks = chunkCounts(channelId);
@@ -74,17 +78,30 @@ public class ChannelEmbeddingController {
             totalChunks += counts[0];
             embeddedChunks += counts[1];
             boolean chunksComplete = counts[0] == 0 || counts[1] >= counts[0];
-            if (("READY".equals(document.getStatus()) && chunksComplete) || "FAILED".equals(document.getStatus())) completed++;
-            records.add(record(document, byDocument.getOrDefault(document.getId(), List.of()), counts,
-                    channel != null && channel.reembedding()));
+            var record = record(document, byDocument.getOrDefault(document.getId(), List.of()), counts,
+                    channel != null && channel.reembedding());
+            if (("SUCCESS".equals(record.status()) && chunksComplete) || "FAILED".equals(record.status())) completed++;
+            records.add(record);
         }
         records.sort(Comparator.comparing(ChannelProcessingRecord::uploadedAt,
                 Comparator.nullsLast(Comparator.reverseOrder())));
         List<ChannelEmbeddingJobResponse> jobResponses = jobs.stream().limit(50).map(this::toResponse).toList();
+        var setting = ragSettings.getSetting();
+        long visualCount = setting.visualEmbeddingEnabled() ? jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM document_visual v JOIN kb_document d ON v.document_id = d.id
+                JOIN sys_model_config m ON m.id = v.model_id AND m.dimension = v.dimension AND m.enabled
+                WHERE d.channel_id = ? AND d.status = 'READY' AND d.version = v.version AND v.model_id = ?
+                """, Long.class, channelId, setting.getVisualEmbeddingModelId()) : 0;
         return ApiResponse.success(new ChannelEmbeddingResponse(
                 detail.about().embeddingReady(), detail.about().pendingEmbeddingChunks(),
-                channel != null && channel.reembedding(), records.size(), completed,
+                channel != null && channel.reembedding(), setting.visualEmbeddingEnabled(), visualCount, records.size(), completed,
                 totalChunks, embeddedChunks, records, jobResponses));
+    }
+
+    @PostMapping("/visual")
+    public ApiResponse<Integer> visual(@PathVariable Long channelId) {
+        requireManager(channelId);
+        return ApiResponse.success(visualIndex.enqueueMissing(channelId));
     }
 
     @PostMapping("/reembed")
@@ -134,7 +151,15 @@ public class ChannelEmbeddingController {
         IngestionJob latest = jobs.isEmpty() ? null : jobs.get(0);
         String stage = "UPLOAD";
         String status = "QUEUED";
-        if ("READY".equals(document.getStatus())) {
+        if ("READY".equals(document.getStatus()) && latest != null && "VISUAL".equals(latest.getStep())) {
+            stage = "VISUAL";
+            status = switch (latest.getStatus()) {
+                case "RUNNING" -> "PROCESSING";
+                case "QUEUED" -> "QUEUED";
+                case "DEAD" -> "FAILED";
+                default -> "SUCCESS";
+            };
+        } else if ("READY".equals(document.getStatus())) {
             stage = "EMBED";
             status = counts[0] > 0 && counts[1] < counts[0] ? "PROCESSING" : "SUCCESS";
         } else if ("FAILED".equals(document.getStatus())) {
@@ -148,7 +173,7 @@ public class ChannelEmbeddingController {
         }
         int attempts = jobs.stream().mapToInt(j -> j.getAttempts() == null ? 0 : j.getAttempts()).max().orElse(0);
         String error = latest == null ? document.getErrorMessage() : latest.getErrorMessage();
-        return new ChannelProcessingRecord(document.getId(), document.getName(), document.getDocumentType(),
+        return new ChannelProcessingRecord(document.getId(), latest == null ? null : latest.getId(), document.getName(), document.getDocumentType(),
                 document.getSize(), format(document.getCreateTime()), status, stage,
                 counts[0], counts[1], attempts, error, format(document.getUpdateTime()),
                 document.getUploadBatchId(), channelReembedding);

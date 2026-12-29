@@ -30,7 +30,7 @@ public class ImageCaptionServiceImpl implements ImageCaptionService {
     private final OpenAiCompatibleClient client;
 
     @Override
-    public String captionIfConfigured(KbDocument document, byte[] bytes) {
+    public String captionIfConfigured(KbDocument document, byte[] bytes, String mimeType) {
         RagSetting setting = ragSettingService.getSetting();
         if (!setting.imageEmbeddingEnabled() || setting.getImageCaptionModelId() == null) {
             return null;
@@ -39,7 +39,7 @@ public class ImageCaptionServiceImpl implements ImageCaptionService {
         if (!model.supportsVision()) {
             throw new IllegalStateException("图生文模型未开启图片输入");
         }
-        String mime = mime(document);
+        String mime = StringUtils.hasText(mimeType) ? mimeType : mime(document);
         String dataUrl = "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
         ObjectNode body = client.mapper().createObjectNode();
         body.put("model", model.modelId());

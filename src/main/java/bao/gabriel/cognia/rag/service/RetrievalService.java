@@ -7,6 +7,10 @@ import java.util.List;
 
 public interface RetrievalService {
 
+    record Rank(int index, double score) {}
+
+    List<Rank> rerankTexts(String query, List<String> documents);
+
     List<RetrievedChunk> retrieve(String query, Long viewerId, List<Long> channelIds);
 
     /**
@@ -26,4 +30,7 @@ public interface RetrievalService {
     /** Same as the six-argument retrieve, but reports whether rerank really ran. */
     RetrievalOutcome retrieveOutcome(String query, float[] queryVector, Long viewerId, List<Long> channelIds,
                                      Integer topKOverride, Boolean rerankOverride);
+
+    RetrievalOutcome retrieveOutcome(String query, float[] queryVector, Long viewerId, List<Long> channelIds,
+                                     Integer topKOverride, Boolean rerankOverride, String imageDataUrl);
 }

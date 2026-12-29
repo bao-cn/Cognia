@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import bao.gabriel.cognia.common.api.PageResult;
 import java.util.Map;
 
 @RestController
@@ -17,6 +17,7 @@ import java.util.Map;
 public class IngestionAdminController {
     private final IngestionSettingService settingService;
     private final IngestionQueueService queueService;
+    private final IngestionJobQuery jobQuery;
     private final IngestionMetricsService metricsService;
     private final VectorIndexService indexService;
 
@@ -54,8 +55,17 @@ public class IngestionAdminController {
 
     @GetMapping("/jobs")
     @PreAuthorize("hasAnyAuthority('ingestion:read','settings:read')")
-    public ApiResponse<List<IngestionJob>> jobs(@RequestParam(defaultValue = "false") boolean deadOnly) {
-        return ApiResponse.success(deadOnly ? queueService.dead(100) : queueService.recent(100));
+    public ApiResponse<PageResult<IngestionJobQuery.Row>> jobs(@RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size, @RequestParam(defaultValue = "") String status,
+            @RequestParam(defaultValue = "") String step, @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "false") boolean deadOnly) {
+        return ApiResponse.success(jobQuery.page(page, size, deadOnly ? "DEAD" : status, step, keyword));
+    }
+
+    @GetMapping("/jobs/{id}")
+    @PreAuthorize("hasAnyAuthority('ingestion:read','settings:read')")
+    public ApiResponse<IngestionJobQuery.Detail> detail(@PathVariable Long id) {
+        return ApiResponse.success(jobQuery.detail(id));
     }
 
     @PostMapping("/jobs/{id}/requeue")

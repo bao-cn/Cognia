@@ -2,6 +2,9 @@ package bao.gabriel.cognia.system.service.impl;
 
 import bao.gabriel.cognia.common.document.DocumentTextExtractor;
 import bao.gabriel.cognia.common.document.StructuralChunker;
+import bao.gabriel.cognia.common.document.DocumentTextExtractor.Page;
+import bao.gabriel.cognia.rag.ingestion.IngestionJob;
+import bao.gabriel.cognia.rag.visual.VisualIndexService;
 import bao.gabriel.cognia.rag.service.ImageCaptionService;
 import bao.gabriel.cognia.rag.ingestion.IngestionQueueService;
 import bao.gabriel.cognia.rag.service.EmbeddingService;
@@ -31,6 +34,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BiFunction;
 
 /**
  * Parsing and embedding are separate queue steps. A failed step only retries
@@ -68,48 +72,87 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
     }
 
     /** Queue worker step 1: extract text and create PENDING chunk rows. */
-    public void parse(Long documentId) {
+    @Override
+    public void parse(IngestionJob job) {
+        Long documentId = job.getDocumentId();
         KbDocument document = documentMapper.selectById(documentId);
         if (document == null || DocumentStatus.DELETED.name().equals(document.getStatus())) {
+            queueService.complete(job, () -> {});
             return;
         }
         stateMachine.transition(document, DocumentStatus.PROCESSING, null);
-        documentMapper.updateById(document);
+        int started = jdbcTemplate.update("""
+                UPDATE kb_document SET status = 'PROCESSING', error_message = NULL, processed_at = NULL,
+                       update_time = NOW()
+                WHERE id = ? AND status IN ('PENDING','PROCESSING')
+                    AND EXISTS (SELECT 1 FROM sys_ingestion_job WHERE id = ? AND status = 'RUNNING'
+                                AND lease_owner = ? AND attempts = ?)
+                """, documentId, job.getId(), job.getLeaseOwner(), job.getAttempts());
+        if (started == 0) {
+            queueService.complete(job, () -> {});
+            return;
+        }
 
-        byte[] bytes = storageService.readObject(document.getObjectKey());
+        RagSetting setting = ragSettingService.getSetting();
         boolean image = isImage(document);
-        String text;
-        if (image) {
-            text = imageCaptionService.captionIfConfigured(document, bytes);
-            if (text == null) {
-                log.info("Image embedding disabled; document {} kept as upload-only", documentId);
-                markReady(document);
+        if (image && !setting.imageEmbeddingEnabled() && !setting.visualEmbeddingEnabled()) {
+            finish(job, document, () -> jdbcTemplate.update(
+                    "DELETE FROM document_chunk WHERE document_id = ?", documentId));
+            return;
+        }
+        byte[] bytes = storageService.readObject(document.getObjectKey());
+        BiFunction<byte[], String, String> caption = setting.imageEmbeddingEnabled()
+                ? (data, mime) -> imageCaptionService.captionIfConfigured(document, data, mime) : null;
+        List<Page> pages = image
+                ? List.of(new Page(1, documentTextExtractor.image(bytes, caption)))
+                : documentTextExtractor.pages(document.getName(), bytes, caption);
+        List<PendingChunk> chunks = new ArrayList<>();
+        for (Page page : pages) {
+            for (String text : StructuralChunker.chunk(page.text(), document.getName(),
+                    setting.chunkSize(), setting.chunkOverlap())) {
+                chunks.add(new PendingChunk(page.number(), text));
+            }
+        }
+        if (chunks.isEmpty() && setting.visualEmbeddingEnabled() && VisualIndexService.supported(document.getName())) {
+            boolean[] found = {image};
+            if (!image) documentTextExtractor.visitImages(document.getName(), bytes, 0,
+                    (page, data, mime) -> found[0] = true);
+            if (found[0]) {
+                finish(job, document, () -> jdbcTemplate.update(
+                        "DELETE FROM document_chunk WHERE document_id = ?", documentId));
                 return;
             }
-        } else {
-            text = documentTextExtractor.extract(document.getName(), bytes);
         }
-        if (text == null || text.isBlank()) {
-            throw new IllegalStateException(image
-                    ? "图生文模型未返回内容，请检查图片理解模型配置后重试"
-                    : "文档中没有可向量化的文本内容");
-        }
-        RagSetting setting = ragSettingService.getSetting();
-        List<String> chunks = StructuralChunker.chunk(text, document.getName(), setting.chunkSize(), setting.chunkOverlap());
         if (chunks.isEmpty()) {
-            throw new IllegalStateException("文档切片结果为空");
+            throw new IllegalStateException("没有可向量化的内容，请检查文件、OCR 和图生文模型配置");
         }
         String modelLabel = embeddingService.activeModelLabel();
+        boolean committed = queueService.complete(job, () -> {
+            replaceChunks(document, chunks, modelLabel);
+            if (!queueService.enqueue(documentId, document.getChannelId(), "EMBED")) {
+                throw new IllegalStateException("向量化任务未能入队，将重试解析");
+            }
+        });
+        if (committed) {
+            invalidateRetrievalCache(documentId);
+            log.info("Document {} parsed into {} pending chunks", documentId, chunks.size());
+        }
+    }
+
+    private record PendingChunk(int page, String text) {}
+
+    private void replaceChunks(KbDocument document, List<PendingChunk> chunks, String modelLabel) {
         jdbcTemplate.update("DELETE FROM document_chunk WHERE document_id = ?", document.getId());
-        invalidateRetrievalCache(document.getId());
         LocalDateTime now = LocalDateTime.now();
         for (int index = 0; index < chunks.size(); index++) {
-            String chunk = chunks.get(index);
+            String chunk = chunks.get(index).text();
+            int page = chunks.get(index).page();
+            UUID chunkId = UUID.randomUUID();
             String hash = sha256(chunk);
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("file_name", document.getName());
-            metadata.put("page_number", 1);
-            metadata.put("chunk_id", UUID.randomUUID().toString());
+            metadata.put("page_number", page);
+            metadata.put("chunk_id", chunkId.toString());
             metadata.put("chunk_index", index);
             metadata.put("chunk_text_hash", hash);
             metadata.put("version", document.getVersion() == null ? 1 : document.getVersion());
@@ -131,20 +174,20 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
                                  document_type, s3_path, expiration_time, version, metadata, create_time)
                             VALUES (?, ?::uuid, ?, ?, ?, ?, NULL, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
                             """,
-                    document.getId(), UUID.randomUUID(), index, chunk, hash,
-                    modelLabel, 1, title(document), document.getAuthor(), documentType(document),
+                    document.getId(), chunkId, index, chunk, hash,
+                    modelLabel, page, title(document), document.getAuthor(), documentType(document),
                     document.getObjectKey(), document.getExpirationTime(),
                     document.getVersion() == null ? 1 : document.getVersion(),
                     json(metadata), now);
         }
-        log.info("Document {} parsed into {} pending chunks", documentId, chunks.size());
-        queueService.enqueue(documentId, document.getChannelId(), "EMBED");
     }
 
-    /** Queue worker step 2: embed PENDING chunks and mark the document READY. */
-    public void embed(Long documentId) {
+    @Override
+    public void embed(IngestionJob job) {
+        Long documentId = job.getDocumentId();
         KbDocument document = documentMapper.selectById(documentId);
         if (document == null || DocumentStatus.DELETED.name().equals(document.getStatus())) {
+            queueService.complete(job, () -> {});
             return;
         }
         List<ChunkRow> chunks = jdbcTemplate.query("""
@@ -153,7 +196,7 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
                         ORDER BY chunk_index
                         """, (rs, rowNum) -> new ChunkRow(rs.getLong("id"), rs.getString("chunk_text")), documentId);
         if (chunks.isEmpty()) {
-            markReady(document);
+            finish(job, document, () -> {});
             return;
         }
         List<String> texts = chunks.stream().map(ChunkRow::text).toList();
@@ -161,29 +204,40 @@ public class DocumentIngestionServiceImpl implements DocumentIngestionService {
         if (embeddings.size() != chunks.size()) {
             throw new IllegalStateException("Embedding 返回数量与切片数量不一致");
         }
-        LocalDateTime now = LocalDateTime.now();
-        for (int i = 0; i < chunks.size(); i++) {
-            EmbeddingService.EmbeddedText item = embeddings.get(i);
-            jdbcTemplate.update("""
-                            UPDATE document_chunk SET embedding = ?::vector, embedding_model = ?,
-                                embedding_status = 'READY' WHERE id = ?
-                            """, toVector(item.vector()), item.model(), chunks.get(i).id());
-        }
-        markReady(document);
-        log.info("Document {} embedded with {} chunks", documentId, chunks.size());
+        finish(job, document, () -> {
+            for (int i = 0; i < chunks.size(); i++) {
+                EmbeddingService.EmbeddedText item = embeddings.get(i);
+                int updated = jdbcTemplate.update("""
+                                UPDATE document_chunk SET embedding = ?::vector, embedding_model = ?,
+                                    embedding_status = 'READY' WHERE id = ? AND document_id = ?
+                                """, toVector(item.vector()), item.model(), chunks.get(i).id(), documentId);
+                if (updated != 1) throw new IllegalStateException("切片已变化，请重新向量化");
+            }
+        });
     }
 
-    private void markReady(KbDocument document) {
-        document.setErrorMessage(null);
-        document.setProcessedAt(LocalDateTime.now());
-        if (DocumentStatus.READY.name().equals(document.getStatus())) {
-            documentMapper.updateById(document);
-            processingNotifier.finished(document, true);
-            return;
+    private void finish(IngestionJob job, KbDocument document, Runnable write) {
+        boolean visual = DocumentStatus.PROCESSING.name().equals(document.getStatus())
+                && VisualIndexService.supported(document.getName()) && ragSettingService.getSetting().visualEmbeddingEnabled();
+        boolean committed = queueService.complete(job, () -> {
+            write.run();
+            stateMachine.transition(document, DocumentStatus.READY, null);
+            jdbcTemplate.update("""
+                    UPDATE kb_document SET status = 'READY', error_message = NULL,
+                        processed_at = NOW(), update_time = NOW() WHERE id = ?
+                    """, document.getId());
+            if (visual && !queueService.enqueue(document.getId(), document.getChannelId(), "VISUAL")) {
+                log.warn("Visual indexing deferred for document {}, use channel backfill", document.getId());
+            }
+        });
+        if (committed) {
+            invalidateRetrievalCache(document.getId());
+            try {
+                processingNotifier.finished(document, true);
+            } catch (RuntimeException ex) {
+                log.warn("Document {} notification failed ({})", document.getId(), ex.getClass().getSimpleName());
+            }
         }
-        stateMachine.transition(document, DocumentStatus.READY, null);
-        documentMapper.updateById(document);
-        processingNotifier.finished(document, true);
     }
 
     private record ChunkRow(long id, String text) {}

@@ -68,7 +68,7 @@ public class RecycleBinCleanupHandler implements TaskHandler {
         if (failed > 0) {
             message += "，" + failed + " 条失败待下次重试";
         }
-        return TaskResult.success(message);
+        return failed > 0 ? TaskResult.failure(message) : TaskResult.success(message);
     }
 
     private void deleteIfPresent(String key) {

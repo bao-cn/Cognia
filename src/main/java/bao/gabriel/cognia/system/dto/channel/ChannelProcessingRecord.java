@@ -2,6 +2,7 @@ package bao.gabriel.cognia.system.dto.channel;
 
 public record ChannelProcessingRecord(
         Long documentId,
+        Long jobId,
         String name,
         String documentType,
         Long size,

@@ -6,6 +6,8 @@ public record ChannelEmbeddingResponse(
         boolean embeddingReady,
         long pendingChunks,
         boolean reembedding,
+        boolean visualEnabled,
+        long visualCount,
         int totalDocuments,
         int completedDocuments,
         long totalChunks,

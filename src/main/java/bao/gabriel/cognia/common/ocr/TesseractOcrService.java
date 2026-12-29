@@ -1,5 +1,6 @@
 package bao.gabriel.cognia.common.ocr;
 
+import bao.gabriel.cognia.system.service.PromptTemplates;
 import bao.gabriel.cognia.common.ai.OpenAiCompatibleClient;
 import bao.gabriel.cognia.security.SecurityCryptoService;
 import bao.gabriel.cognia.system.entity.ModelConfig;
@@ -12,17 +13,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.rendering.ImageType;
-import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
@@ -41,8 +34,10 @@ import java.util.concurrent.TimeUnit;
 @Service
 @RequiredArgsConstructor
 public class TesseractOcrService implements OcrService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private PromptTemplates templates = PromptTemplates.defaults();
 
-    private static final int PDF_DPI = 180;
+
     private static final int MAX_OCR_CHARS = 40_000;
 
     private final OpenAiCompatibleClient client;
@@ -53,44 +48,19 @@ public class TesseractOcrService implements OcrService {
     private volatile Boolean tesseractAvailable;
 
     @Override
-    public String ocrPdf(byte[] pdfBytes) {
-        if (pdfBytes == null || pdfBytes.length == 0) {
-            return "";
-        }
-        StringBuilder result = new StringBuilder();
-        try (PDDocument document = PDDocument.load(new ByteArrayInputStream(pdfBytes))) {
-            PDFRenderer renderer = new PDFRenderer(document);
-            for (int page = 0; page < document.getNumberOfPages(); page++) {
-                BufferedImage image = renderer.renderImageWithDPI(page, PDF_DPI, ImageType.RGB);
-                ByteArrayOutputStream png = new ByteArrayOutputStream();
-                ImageIO.write(image, "png", png);
-                String text = ocrImage(png.toByteArray(), "image/png");
-                if (StringUtils.hasText(text)) {
-                    result.append(text).append('\n');
-                }
-                if (result.length() >= MAX_OCR_CHARS) {
-                    break;
-                }
-            }
-        } catch (Exception ex) {
-            log.warn("PDF OCR failed: {}", ex.getMessage());
-        }
-        return truncate(result.toString());
-    }
-
-    @Override
     public String ocrImage(byte[] imageBytes, String mimeType) {
         if (imageBytes == null || imageBytes.length == 0) {
             return "";
         }
-        String local = tesseract(imageBytes);
+        String local = localText(imageBytes);
         if (StringUtils.hasText(local)) {
             return truncate(local);
         }
         return truncate(visionOcr(imageBytes, mimeType));
     }
 
-    private String tesseract(byte[] imageBytes) {
+    @Override
+    public String localText(byte[] imageBytes) {
         if (!tesseractAvailable()) {
             return "";
         }
@@ -98,7 +68,7 @@ public class TesseractOcrService implements OcrService {
         if (!StringUtils.hasText(text)) {
             text = runTesseract(imageBytes, "eng");
         }
-        return text;
+        return truncate(text);
     }
 
     private boolean tesseractAvailable() {
@@ -125,18 +95,30 @@ public class TesseractOcrService implements OcrService {
         Process process = null;
         try {
             process = new ProcessBuilder("tesseract", "stdin", "stdout", "-l", language)
-                    .redirectErrorStream(true)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
-            try (InputStream stdin = process.getInputStream()) {
-                process.getOutputStream().write(imageBytes);
-                process.getOutputStream().close();
-                if (!process.waitFor(90, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    return "";
+            Process child = process;
+            // Drain stdout while the process runs. Large OCR output otherwise fills
+            // the pipe and blocks waitFor. Never index Tesseract's stderr diagnostics.
+            try (var io = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                var output = io.submit(() -> child.getInputStream().readAllBytes());
+                var input = io.submit(() -> {
+                    try (var stdin = child.getOutputStream()) {
+                        stdin.write(imageBytes);
+                    }
+                    return null;
+                });
+                try {
+                    if (!child.waitFor(90, TimeUnit.SECONDS) || child.exitValue() != 0) return "";
+                    input.get();
+                    return new String(output.get(), StandardCharsets.UTF_8);
+                } finally {
+                    if (child.isAlive()) child.destroyForcibly();
                 }
-                String output = new String(stdin.readAllBytes(), StandardCharsets.UTF_8);
-                return process.exitValue() == 0 ? output : "";
             }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return "";
         } catch (Exception ex) {
             log.debug("tesseract OCR failed: {}", ex.getMessage());
             return "";
@@ -173,11 +155,11 @@ public class TesseractOcrService implements OcrService {
             body.put("max_tokens", 4096);
             ArrayNode messages = body.putArray("messages");
             messages.addObject().put("role", "system")
-                    .put("content", "You are an OCR engine. Return only the text visible in the image, preserving line breaks. Do not explain.");
+                    .put("content", templates.text("ocr"));
             ObjectNode user = messages.addObject();
             user.put("role", "user");
             ArrayNode content = user.putArray("content");
-            content.addObject().put("type", "text").put("text", "请提取图片中的全部文字。");
+            content.addObject().put("type", "text").put("text", templates.text("ocrRequest"));
             ObjectNode image = content.addObject();
             image.put("type", "image_url");
             image.putObject("image_url").put("url", dataUrl);
@@ -185,7 +167,7 @@ public class TesseractOcrService implements OcrService {
                     cryptoService.decrypt(provider.getApiKey()), body, Duration.ofSeconds(180));
             return response.path("choices").path(0).path("message").path("content").asText("");
         } catch (Exception ex) {
-            log.warn("Vision OCR failed: {}", ex.getMessage());
+            log.warn("Vision OCR failed: {}", ex.getClass().getSimpleName());
             return "";
         }
     }

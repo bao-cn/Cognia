@@ -1,12 +1,9 @@
 package bao.gabriel.cognia.common.ocr;
 
 public interface OcrService {
+    /** Local OCR only. Does not transmit image data to a provider. */
+    String localText(byte[] imageBytes);
 
-    /**
-     * Extract text from a scanned/image-only PDF. Returns an empty string when
-     * no OCR backend is available.
-     */
-    String ocrPdf(byte[] pdfBytes);
-
+    /** Local OCR with the existing vision OCR fallback for scanned PDF pages. */
     String ocrImage(byte[] imageBytes, String mimeType);
 }

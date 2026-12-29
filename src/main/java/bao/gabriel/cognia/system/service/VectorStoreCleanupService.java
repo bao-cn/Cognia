@@ -20,7 +20,8 @@ public class VectorStoreCleanupService {
         if (documentId == null) {
             return 0;
         }
-        int deleted = 0;
+        jdbcTemplate.update("UPDATE kb_document SET visual_index_key = NULL WHERE id = ?", documentId);
+        int deleted = jdbcTemplate.update("DELETE FROM document_visual WHERE document_id = ?", documentId);
         try {
             deleted += jdbcTemplate.update("DELETE FROM document_chunk WHERE document_id = ?", documentId);
         } catch (Exception ex) {

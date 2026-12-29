@@ -4,10 +4,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import bao.gabriel.cognia.common.exception.BusinessException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -18,11 +18,16 @@ public class IngestionQueueService {
     private final IngestionSettingService settingService;
     private final IngestionJobMapper jobMapper;
 
+    @Transactional
     public boolean enqueue(Long documentId, Long channelId, String step) {
+        // Serialize admissions for the same document across workers and manual retries.
+        if (jdbcTemplate.queryForList("""
+                SELECT id FROM kb_document WHERE id = ? AND status <> 'DELETED' FOR UPDATE
+                """, Long.class, documentId).isEmpty()) return false;
         Integer active = jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM sys_ingestion_job
-                WHERE document_id = ? AND step = ? AND status IN ('QUEUED','RUNNING')
-                """, Integer.class, documentId, step);
+                WHERE document_id = ? AND status IN ('QUEUED','RUNNING')
+                """, Integer.class, documentId);
         if (active != null && active > 0) {
             return false;
         }
@@ -65,33 +70,29 @@ public class IngestionQueueService {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    public void heartbeatOwner(String workerId) {
+    public void heartbeat(IngestionJob job) {
         jdbcTemplate.update("""
                 UPDATE sys_ingestion_job SET lease_until = NOW() + INTERVAL '2 minutes'
-                WHERE lease_owner = ? AND status = 'RUNNING'
-                """, workerId);
+                WHERE id = ? AND lease_owner = ? AND attempts = ? AND status = 'RUNNING'
+                """, job.getId(), job.getLeaseOwner(), job.getAttempts());
     }
 
-    public void heartbeat(Long jobId, String workerId) {
-        jdbcTemplate.update("""
-                UPDATE sys_ingestion_job SET lease_until = NOW() + INTERVAL '2 minutes'
-                WHERE id = ? AND lease_owner = ? AND status = 'RUNNING'
-                """, jobId, workerId);
-    }
-
-    public void complete(Long jobId) {
-        jdbcTemplate.update("""
+    /** Release this job's queue slot and commit the corresponding writes together.
+     * A cancellation or a new claim invalidates the old worker's result. */
+    @Transactional
+    public boolean complete(IngestionJob job, Runnable persist) {
+        int changed = jdbcTemplate.update("""
                 UPDATE sys_ingestion_job SET status = 'SUCCEEDED', lease_owner = NULL, lease_until = NULL,
                     finished_at = NOW()
-                WHERE id = ? AND status = 'RUNNING'
-                """, jobId);
-    }
-
-    public boolean isCancelled(Long jobId) {
-        Integer count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM sys_ingestion_job WHERE id = ? AND status = 'CANCELLED'",
-                Integer.class, jobId);
-        return count != null && count > 0;
+                WHERE id = ? AND lease_owner = ? AND attempts = ? AND status = 'RUNNING'
+                """, job.getId(), job.getLeaseOwner(), job.getAttempts());
+        if (changed == 0) return false;
+        List<Long> live = jdbcTemplate.queryForList("""
+                SELECT id FROM kb_document WHERE id = ? AND status <> 'DELETED' FOR UPDATE
+                """, Long.class, job.getDocumentId());
+        if (live.isEmpty()) return false;
+        persist.run();
+        return true;
     }
 
     public int cancelDocument(Long documentId) {
@@ -107,37 +108,57 @@ public class IngestionQueueService {
                 UPDATE sys_ingestion_job
                 SET status = 'CANCELLED', lease_owner = NULL, lease_until = NULL,
                     finished_at = NOW(), error_message = COALESCE(error_message, '用户取消')
-                WHERE channel_id = ? AND status IN ('QUEUED','RUNNING')
+                WHERE channel_id = ? AND step = 'EMBED' AND status IN ('QUEUED','RUNNING')
                 """, channelId);
     }
 
-    /** Returns QUEUED for a retry, or DEAD when attempts are exhausted. */
+    @Transactional
     public String fail(IngestionJob job, String message) {
         IngestionSetting setting = settingService.get();
         boolean dead = job.getAttempts() >= job.getMaxAttempts();
         if (dead) {
-            jdbcTemplate.update("""
+            int changed = jdbcTemplate.update("""
                     UPDATE sys_ingestion_job SET status = 'DEAD', error_message = ?, lease_owner = NULL,
                         lease_until = NULL, finished_at = NOW()
-                    WHERE id = ? AND status = 'RUNNING'
-                    """, message, job.getId());
+                    WHERE id = ? AND lease_owner = ? AND attempts = ? AND status = 'RUNNING'
+                    """, message, job.getId(), job.getLeaseOwner(), job.getAttempts());
+            if (changed == 0) return "STALE";
+            // The optional visual job must never take a READY text index offline.
+            if ("VISUAL".equals(job.getStep())) return "VISUAL_DEAD";
+            jdbcTemplate.update("""
+                    UPDATE kb_document SET status = 'FAILED', error_message = left(?, 900),
+                        processed_at = NOW(), update_time = NOW()
+                    WHERE id = ? AND status <> 'DELETED'
+                    """, message, job.getDocumentId());
             return "DEAD";
         }
         long delay = (long) setting.retryBackoffSeconds() * (1L << Math.min(job.getAttempts(), 6));
-        jdbcTemplate.update("""
+        int changed = jdbcTemplate.update("""
                 UPDATE sys_ingestion_job SET status = 'QUEUED', error_message = ?, lease_owner = NULL,
                     lease_until = NULL, available_at = NOW() + (? * INTERVAL '1 second')
-                WHERE id = ? AND status = 'RUNNING'
-                """, message, delay, job.getId());
-        return "QUEUED";
+                WHERE id = ? AND lease_owner = ? AND attempts = ? AND status = 'RUNNING'
+                """, message, delay, job.getId(), job.getLeaseOwner(), job.getAttempts());
+        return changed == 0 ? "STALE" : "QUEUED";
     }
 
+    @Transactional
     public void requeueDead(Long id) {
-        jdbcTemplate.update("""
-                UPDATE sys_ingestion_job SET status = 'QUEUED', attempts = 0, available_at = NOW(),
+        var jobs = jdbcTemplate.queryForList("""
+                UPDATE sys_ingestion_job j SET status = 'QUEUED', attempts = 0, available_at = NOW(),
                     lease_owner = NULL, lease_until = NULL, error_message = NULL, finished_at = NULL
-                WHERE id = ? AND status = 'DEAD'
+                WHERE j.id = ? AND j.status = 'DEAD'
+                  AND NOT EXISTS (SELECT 1 FROM sys_ingestion_job newer
+                                  WHERE newer.document_id = j.document_id AND newer.id > j.id)
+                RETURNING document_id, step
                 """, id);
+        if (jobs.isEmpty()) throw BusinessException.conflict("任务状态已变化，请刷新后重试");
+        if ("VISUAL".equals(jobs.getFirst().get("step"))) return;
+        if (jdbcTemplate.update("""
+                UPDATE kb_document SET status = 'PROCESSING', error_message = NULL, processed_at = NULL,
+                    update_time = NOW() WHERE id = ? AND status = 'FAILED'
+                """, jobs.getFirst().get("document_id")) != 1) {
+            throw BusinessException.conflict("任务状态已变化，请刷新后重试");
+        }
     }
 
     public int depth() {
@@ -165,6 +186,7 @@ public class IngestionQueueService {
         job.setChannelId(rs.getObject("channel_id") == null ? null : rs.getLong("channel_id"));
         job.setStep(rs.getString("step"));
         job.setStatus(rs.getString("status"));
+        job.setLeaseOwner(rs.getString("lease_owner"));
         job.setAttempts(rs.getInt("attempts"));
         job.setMaxAttempts(rs.getInt("max_attempts"));
         job.setErrorMessage(rs.getString("error_message"));

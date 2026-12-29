@@ -17,14 +17,12 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmbeddingServiceImpl implements EmbeddingService {
 
-    private static final int DEFAULT_DIMENSION = 1536;
     private static final int BATCH_SIZE = 16;
     private static final int MAX_CHARS = 8000;
 
@@ -115,11 +113,16 @@ public class EmbeddingServiceImpl implements EmbeddingService {
             if (!data.isArray() || data.isEmpty()) {
                 throw new IllegalStateException("向量模型未返回 embedding 数据");
             }
-            int[] order = new int[data.size()];
+            if (data.size() != batch.size()) {
+                throw new IllegalStateException("返回向量数量与输入数量不一致");
+            }
             float[][] vectors = new float[data.size()][];
             for (int i = 0; i < data.size(); i++) {
                 JsonNode item = data.get(i);
-                order[i] = item.path("index").asInt(i);
+                int index = item.path("index").asInt(i);
+                if (index < 0 || index >= vectors.length || vectors[index] != null) {
+                    throw new IllegalStateException("向量索引越界或重复");
+                }
                 JsonNode embedding = item.path("embedding");
                 if (!embedding.isArray() || embedding.isEmpty()) {
                     throw new IllegalStateException("向量模型返回的 embedding 为空");
@@ -128,14 +131,12 @@ public class EmbeddingServiceImpl implements EmbeddingService {
                 for (int j = 0; j < embedding.size(); j++) {
                     vector[j] = (float) embedding.get(j).asDouble();
                 }
-                vectors[i] = vector;
+                vectors[index] = vector;
             }
-            for (int i = 0; i < batch.size(); i++) {
-                int index = i < order.length ? order[i] : i;
-                if (index < 0 || index >= vectors.length || vectors[index] == null) {
-                    index = i;
+            for (float[] vector : vectors) {
+                if (!result.isEmpty() && vector.length != result.getFirst().dimension()) {
+                    throw new IllegalStateException("向量维度不一致");
                 }
-                float[] vector = vectors[Math.min(index, vectors.length - 1)];
                 result.add(new EmbeddedText(vector, label, vector.length));
             }
         }

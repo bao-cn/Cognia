@@ -50,21 +50,25 @@ public class DocumentTimeoutScanHandler implements TaskHandler {
                         DocumentStateMachine.DocumentStatus.PENDING.name(),
                         DocumentStateMachine.DocumentStatus.PROCESSING.name())
                 .apply("COALESCE(update_time, create_time) < {0}", cutoff)
+                .notExists("SELECT 1 FROM sys_ingestion_job j WHERE j.document_id = kb_document.id "
+                        + "AND j.status IN ('QUEUED','RUNNING')")
                 .orderByAsc(KbDocument::getCreateTime)
                 .last("LIMIT " + Math.max(1, Math.min(batchSize, 1000))));
 
-        int marked = 0;
+        int marked = 0, failures = 0;
         for (KbDocument document : documents) {
             try {
                 stateMachine.transition(document, DocumentStateMachine.DocumentStatus.FAILED,
                         "处理超时（超过 " + thresholdMinutes + " 分钟），请手动重试");
                 documentMapper.updateById(document);
-                notifyOwner(document);
                 marked++;
+                notifyOwner(document);
             } catch (Exception ex) {
+                failures++;
                 log.warn("Unable to mark document {} as timed out: {}", document.getId(), ex.getMessage());
             }
         }
+        if (failures > 0) return TaskResult.failure("已标记超时 " + marked + " 个，处理或通知失败 " + failures + " 个");
         return TaskResult.success("扫描到 " + documents.size() + " 个超时文档，标记失败 " + marked + " 个");
     }
 
