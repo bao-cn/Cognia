@@ -8,6 +8,7 @@
     <Toaster />
     <GlobalSearch />
     <TraceDrawer />
+    <ImagePreviewDialog />
 
     <!-- Global re-consent dialog: cannot be dismissed until the user agrees
          or explicitly declines (which logs out and closes the window). -->
@@ -90,6 +91,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Toaster } from '@/components/ui/sonner'
 import GlobalSearch from '@/components/GlobalSearch.vue'
+import ImagePreviewDialog from '@/components/ImagePreviewDialog.vue'
 import TraceDrawer from '@/components/TraceDrawer.vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'

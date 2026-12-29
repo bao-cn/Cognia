@@ -3,7 +3,8 @@ import {
   IconCirclePlusFilled,
   IconSpy,
   IconBrandSafari,
-  IconHash,
+  IconHome,
+  IconUserCircle,
   IconSearch,
   IconRobot,
 } from "@tabler/icons-vue"
@@ -15,6 +16,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { computed } from 'vue'
+import { LoaderCircleIcon, ShieldAlertIcon } from '@lucide/vue'
+import { useChatTasks } from '@/stores/chat-tasks'
 import { useRouter } from 'vue-router'
 import { useSearchStore } from '@/stores/search'
 import { useUserStore } from '@/stores/user'
@@ -26,6 +30,8 @@ import {
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
 
+const tasks = useChatTasks()
+const temporaryTask = computed(() => tasks.find(null, true))
 const router = useRouter()
 const searchStore = useSearchStore()
 const userStore = useUserStore()
@@ -43,15 +49,19 @@ const emit = defineEmits<{ 'newChat': []; 'temporaryChat': [] }>()
             <span>新建对话</span>
           </SidebarMenuButton>
           <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger>
-                <Button size="icon" class="size-8 group-data-[collapsible=icon]:opacity-0 cursor-pointer"
+            <Tooltip disable-hoverable-content>
+              <TooltipTrigger as-child>
+                <Button size="icon" class="relative size-8 group-data-[collapsible=icon]:opacity-0 cursor-pointer"
                   variant="outline" aria-label="临时对话" @click="emit('temporaryChat')">
-                  <IconSpy />
+                  <ShieldAlertIcon v-if="temporaryTask?.approval" aria-label="等待授权" class="text-amber-500" />
+                  <LoaderCircleIcon v-else-if="temporaryTask" aria-label="正在执行" class="animate-spin" />
+                  <IconSpy v-else />
+                  <span v-if="tasks.temporaryResult" role="status" aria-label="任务结果未读"
+                    class="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-blue-500" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>
-                <p>进入临时对话</p>
+              <TooltipContent data-sidebar-tip class="pointer-events-none">
+                <p>{{ temporaryTask?.approval ? '返回临时对话完成授权' : temporaryTask ? '返回进行中的临时对话' : tasks.temporaryResult ? '查看临时对话的任务结果' : '进入临时对话' }}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -73,18 +83,28 @@ const emit = defineEmits<{ 'newChat': []; 'temporaryChat': [] }>()
 
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton @click="router.push('/discover')">
+          <SidebarMenuButton :is-active="$route.name === 'Discover'" @click="router.push('/discover')">
             <IconBrandSafari />
             <span>发现广场</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>
 
+      <SidebarMenu v-if="userStore.profile?.username">
+        <SidebarMenuItem>
+          <SidebarMenuButton :is-active="$route.name === 'OwnerProfile' && $route.params.identifier === userStore.profile.username"
+            @click="router.push({ name: 'OwnerProfile', params: { identifier: userStore.profile.username } })">
+            <IconHome />
+            <span>我的主页</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+
       <SidebarMenu>
         <SidebarMenuItem>
-          <SidebarMenuButton @click="router.push('/channels')">
-            <IconHash />
-            <span>我的频道</span>
+          <SidebarMenuButton :is-active="$route.name === 'Skills' || $route.name === 'MyChannels'" @click="router.push('/channels')">
+            <IconUserCircle />
+            <span>个人空间</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
       </SidebarMenu>

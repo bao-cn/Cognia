@@ -1,55 +1,26 @@
 <script setup lang="ts">
-import { ref } from "vue"
-import { toast } from "vue-sonner"
-import {
-  IconDots,
-  IconArchive,
-  IconMessagePlus,
-  IconChevronDown,
-  IconPin,
-  IconPinned,
-  IconPinFilled,
-  IconStar,
-  IconStarFilled,
-} from "@tabler/icons-vue"
-
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {
-  SidebarGroup,
-  SidebarGroupLabel,
-  SidebarMenu,
-  SidebarMenuAction,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from '@/components/ui/sidebar'
+import SidebarTip from '@/components/SidebarTip.vue'
+import ConversationRow from './ConversationRow.vue'
+import { useWorkspaces } from '@/stores/workspaces'
+import { useChatStore } from '@/stores/chat'
+import { computed, ref } from 'vue'
+import { useIntersectionObserver } from '@vueuse/core'
+import { IconChevronDown, IconMessagePlus, IconArchive } from '@tabler/icons-vue'
+import { SidebarGroup, SidebarGroupLabel, SidebarMenu } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
-interface HistoryItem {
-  id: string
-  name: string
-  url: string
-  pinned?: boolean
-  favorited?: boolean
-}
-
-defineProps<{
-  items: HistoryItem[]
-}>()
-
-const emit = defineEmits<{
-  'new': []
-  'archive': [item: HistoryItem]
-  'pin': [item: HistoryItem]
-  'favorite': [item: HistoryItem]
-}>()
-
-const { isMobile } = useSidebar()
+const emit = defineEmits<{ 'new': [] }>()
 const isMenuCollapsed = ref(false)
+const chat = useChatStore()
+const spaces = useWorkspaces()
+const items = computed(() => chat.conversations.filter(c => !spaces.archivedIds.has(c.workspaceId ?? 'default')))
+const sentinel = ref<HTMLElement>()
+useIntersectionObserver(sentinel, ([entry]) => {
+  if (entry?.isIntersecting && !chat.error && !isMenuCollapsed.value) void chat.loadMore()
+})
+function onScroll(event: Event) {
+  const el = event.currentTarget as HTMLElement
+  if (!chat.error && el.scrollTop + el.clientHeight >= el.scrollHeight - 120) void chat.loadMore()
+}
 </script>
 
 <template>
@@ -57,66 +28,42 @@ const isMenuCollapsed = ref(false)
     <SidebarGroupLabel class="group/label flex h-auto min-h-6 w-full gap-1 p-0">
       <span class="shrink-0">最近</span>
 
-      <Button variant="ghost" size="icon"
-        class="size-6 shrink-0 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/label:opacity-100 group-hover/label:pointer-events-auto focus-visible:opacity-100"
-        :aria-expanded="!isMenuCollapsed" aria-label="折叠或展开最近会话" @click="isMenuCollapsed = !isMenuCollapsed">
-        <IconChevronDown class="size-4 transition-transform duration-300" :class="{ 'rotate-180': isMenuCollapsed }" />
-      </Button>
+      <SidebarTip text="折叠或展开最近会话">
+        <Button variant="ghost" size="icon"
+          class="size-6 shrink-0 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/label:opacity-100 group-hover/label:pointer-events-auto focus-visible:opacity-100"
+          :aria-expanded="!isMenuCollapsed" aria-label="折叠或展开最近会话" @click="isMenuCollapsed = !isMenuCollapsed">
+          <IconChevronDown class="size-4 transition-transform duration-300" :class="{ 'rotate-180': isMenuCollapsed }" />
+        </Button>
+      </SidebarTip>
 
       <div class="flex-1" />
 
-      <Button variant="ghost" size="icon"
-        class="size-6 shrink-0 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/label:opacity-100 group-hover/label:pointer-events-auto focus-visible:opacity-100"
-        aria-label="更多操作" @click="toast('暂不可用')">
-        <IconDots class="size-4" />
-      </Button>
+      <SidebarTip text="查看归档">
+        <Button variant="ghost" size="icon"
+          class="size-6 shrink-0 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/label:opacity-100 group-hover/label:pointer-events-auto focus-visible:opacity-100"
+          aria-label="查看归档" @click="$router.push('/archive')">
+          <IconArchive class="size-4" />
+        </Button>
+      </SidebarTip>
 
-      <Button variant="ghost" size="icon"
-        class="size-6 shrink-0 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/label:opacity-100 group-hover/label:pointer-events-auto focus-visible:opacity-100"
-        aria-label="新建会话" @click="emit('new')">
-        <IconMessagePlus class="size-4" />
-      </Button>
+      <SidebarTip text="新建会话">
+        <Button variant="ghost" size="icon"
+          class="size-6 shrink-0 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/label:opacity-100 group-hover/label:pointer-events-auto focus-visible:opacity-100"
+          aria-label="新建会话" @click="emit('new')">
+          <IconMessagePlus class="size-4" />
+        </Button>
+      </SidebarTip>
     </SidebarGroupLabel>
     <div class="grid min-h-0 flex-1 transition-[grid-template-rows,opacity] duration-300 ease-in-out" :class="isMenuCollapsed
         ? 'grid-rows-[0fr] opacity-0'
         : 'grid-rows-[1fr] opacity-100'
       ">
-      <div class="min-h-0 overflow-y-auto pr-1">
+      <div class="min-h-0 overflow-y-auto pr-1" @scroll.passive="onScroll">
         <SidebarMenu>
-          <SidebarMenuItem v-for="item in items" :key="item.id">
-            <SidebarMenuButton as-child>
-              <router-link :to="item.url" class="min-w-0">
-                <IconPinFilled v-if="item.pinned" class="size-3 shrink-0 text-primary" />
-                <span data-i18n-skip class="truncate">{{ item.name }}</span>
-                <IconStarFilled v-if="item.favorited" class="size-3 shrink-0 text-amber-500" />
-              </router-link>
-            </SidebarMenuButton>
-            <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <SidebarMenuAction show-on-hover class="data-[state=open]:bg-accent rounded-sm">
-                  <IconDots />
-                </SidebarMenuAction>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent class="w-40 rounded-lg" :side="isMobile ? 'bottom' : 'right'"
-                :align="isMobile ? 'end' : 'start'">
-                <DropdownMenuItem @click="emit('pin', item)">
-                  <IconPinned v-if="item.pinned" />
-                  <IconPin v-else />
-                  <span>{{ item.pinned ? '取消置顶' : '置顶' }}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem @click="emit('favorite', item)">
-                  <IconStarFilled v-if="item.favorited" class="text-amber-500" />
-                  <IconStar v-else />
-                  <span>{{ item.favorited ? '取消收藏' : '收藏' }}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem @click="emit('archive', item)">
-                  <IconArchive />
-                  <span>归档</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
+          <ConversationRow v-for="item in items" :key="item.id" :item="item" />
         </SidebarMenu>
+        <div v-if="!isMenuCollapsed && !chat.loading && chat.more && spaces.archivedIds.size" ref="sentinel" class="h-px" />
+        <button v-if="chat.error" class="p-2 text-xs" @click="chat.loadConversations()">加载失败，重试</button>
       </div>
     </div>
 

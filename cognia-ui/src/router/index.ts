@@ -37,14 +37,20 @@ const routes: Array<RouteRecordRaw> = [
       {
         name: 'Discover',
         path: 'discover',
-        component: () => import('@/pages/Discover.vue'),
+        component: () => import('@/pages/LibraryHub.vue'),
         meta: { title: '发现广场' },
+      },
+      {
+        name: 'Skills',
+        path: 'skills',
+        component: () => import('@/pages/LibraryHub.vue'),
+        meta: { title: '个人空间', permissions: ['chat:use'] },
       },
       {
         name: 'MyChannels',
         path: 'channels',
-        component: () => import('@/pages/MyChannels.vue'),
-        meta: { title: '我的频道' },
+        component: () => import('@/pages/LibraryHub.vue'),
+        meta: { title: '个人空间' },
       },
       {
         name: 'Bots',
@@ -56,7 +62,7 @@ const routes: Array<RouteRecordRaw> = [
         name: 'Archive',
         path: 'archive',
         component: () => import('@/pages/Archive.vue'),
-        meta: { title: '归档对话' },
+        meta: { title: '归档' },
       },
       {
         name: 'ChatTemporary',
@@ -114,19 +120,19 @@ const routes: Array<RouteRecordRaw> = [
         name: 'ChannelIssues',
         path: ':owner/:channelSlug/issues',
         component: () => import('@/pages/ChannelDetail.vue'),
-        meta: { title: '工单', public: true },
+        meta: { title: '议题', public: true },
       },
       {
         name: 'ChannelIssueCreate',
         path: ':owner/:channelSlug/issues/new',
         component: () => import('@/pages/ChannelDetail.vue'),
-        meta: { title: '新建工单', public: true },
+        meta: { title: '新建议题', public: true },
       },
       {
         name: 'IssueDetail',
         path: ':owner/:channelSlug/issues/:number',
         component: () => import('@/pages/ChannelDetail.vue'),
-        meta: { title: '工单详情', public: true },
+        meta: { title: '议题详情', public: true },
       },
       {
         name: 'ChannelSettings',
@@ -184,6 +190,15 @@ const routes: Array<RouteRecordRaw> = [
         component: () => import('@/pages/SignUp.vue'),
         meta: {
           title: '注册',
+          public: true,
+        },
+      },
+      {
+        name: 'ForgotPassword',
+        path: 'forgot-password',
+        component: () => import('@/pages/ForgotPassword.vue'),
+        meta: {
+          title: '忘记密码',
           public: true,
         },
       },
@@ -283,6 +298,12 @@ const routes: Array<RouteRecordRaw> = [
         },
       },
       {
+        name: 'ConsolePluginOAuth',
+        path: 'system/plugin-oauth',
+        component: () => import('@/pages/console/PluginOAuth.vue'),
+        meta: { title: '插件授权', permissions: ['settings:read'] },
+      },
+      {
         name: 'ConsoleOAuth',
         path: 'system/oauth',
         component: () => import('@/pages/console/OAuthConfig.vue'),
@@ -308,12 +329,18 @@ const routes: Array<RouteRecordRaw> = [
         },
       },
       {
+        name: 'ConsoleSkills',
+        path: 'skills',
+        component: () => import('@/pages/console/SkillManagement.vue'),
+        meta: { title: '技能管理', permissions: ['skill:read'] },
+      },
+      {
         name: 'ConsoleToolConfig',
         path: 'system/tool',
         component: () => import('@/pages/console/ToolConfig.vue'),
         meta: {
           title: '工具配置',
-          permissions: ['rag:read', 'settings:read'],
+          permissions: ['tool:read', 'settings:read'],
         },
       },
       {
@@ -330,7 +357,7 @@ const routes: Array<RouteRecordRaw> = [
         path: 'system/prompt',
         component: () => import('@/pages/console/PromptConfig.vue'),
         meta: {
-          title: 'Prompt 配置',
+          title: '提示词配置',
           permissions: ['rag:read', 'settings:read'],
         },
       },

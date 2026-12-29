@@ -1,9 +1,9 @@
 import axios, { type AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { toast } from 'vue-sonner'
 import type { ApiResponse, LoginResult } from '@/types/api'
-import { clearTokens, getAccessToken, getRefreshToken, setTokens } from '@/utils/token'
+import { clearTokens, getAccessToken, getRefreshToken, desktopSession } from '@/utils/token'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+import { API_BASE as BASE_URL } from '@/lib/api-base'
 
 export class ApiError extends Error {
   readonly code: number
@@ -34,34 +34,41 @@ httpClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 let refreshPromise: Promise<string> | null = null
 let loggingOut = false
 
-async function applyRefreshedTokens(data: LoginResult): Promise<string> {
-  setTokens(data.accessToken, data.refreshToken)
-  // Dynamic import avoids a circular dependency between this module,
-  // the user store and the router.
-  const { useUserStore } = await import('@/stores/user')
-  const userStore = useUserStore()
-  userStore.applyTokens(data.accessToken, data.refreshToken)
-  if (data.user) {
-    userStore.setProfile(data.user)
-  }
-  return data.accessToken
+let lastRenewed: string | null = null
+let renewalTimer: ReturnType<typeof setTimeout> | undefined
+
+export function scheduleRenewal(seconds: number) {
+  lastRenewed = null
+  if (!desktopSession) return
+  clearTimeout(renewalTimer)
+  if (!seconds) return
+  renewalTimer = setTimeout(() => {
+    // If the machine is offline, the next request will retry on demand.
+    const token = getAccessToken()
+    if (token) void renew(token).catch(() => {})
+  }, Math.max(1000, (seconds - Math.min(60, seconds / 5)) * 1000))
 }
 
 async function refreshAccessToken(): Promise<string> {
+  const previous = getAccessToken()
   const refreshToken = getRefreshToken()
-  if (!refreshToken) {
-    throw new ApiError('登录已过期，请重新登录', 40101, 401)
+  let payload: LoginResult | null = null
+  if (refreshToken) {
+    const response = await axios.post<ApiResponse<LoginResult>>(
+      `${BASE_URL}/auth/refresh`,
+      { refreshToken },
+      { timeout: 15000 },
+    )
+    payload = response.data?.data
+  } else if (desktopSession && previous) {
+    payload = await desktopSession.restore()
   }
-  const response = await axios.post<ApiResponse<LoginResult>>(
-    `${BASE_URL}/auth/refresh`,
-    { refreshToken },
-    { timeout: 15000 },
-  )
-  const payload = response.data?.data
-  if (!payload?.accessToken) {
-    throw new ApiError('登录已过期，请重新登录', 40101, 401)
-  }
-  return applyRefreshedTokens(payload)
+  if (!payload?.accessToken) throw new ApiError('登录已过期，请重新登录', 40101, 401)
+  const { useUserStore } = await import('@/stores/user')
+  if (previous !== getAccessToken()) throw new ApiError('登录状态已变更')
+  useUserStore().applyTokens(payload)
+  lastRenewed = previous
+  return payload.accessToken
 }
 
 function refreshOnce(): Promise<string> {
@@ -71,6 +78,34 @@ function refreshOnce(): Promise<string> {
     })
   }
   return refreshPromise
+}
+
+async function renew(previous: string): Promise<string> {
+  const current = getAccessToken()
+  if (!current) throw new ApiError('已退出登录', 40100, 401)
+  if (previous !== current) {
+    if (previous === lastRenewed) return current
+    throw new ApiError('登录状态已变更')
+  }
+  try {
+    return await refreshOnce()
+  } catch (error) {
+    const failure = normalizeError(error)
+    if (current === getAccessToken() && (!desktopSession || failure.status === 401)) await forceLogout()
+    throw failure
+  }
+}
+
+// Streaming endpoints use fetch rather than the Axios interceptors. Retry only
+// an unauthenticated response, before any event or output has been delivered.
+export async function streamFetch(url: string, init: RequestInit) {
+  const headers = new Headers(init.headers)
+  const token = getAccessToken()
+  if (token) headers.set('Authorization', 'Bearer ' + token)
+  const response = await fetch(url, { ...init, headers })
+  if (response.status !== 401 || !desktopSession || !token || init.signal?.aborted) return response
+  headers.set('Authorization', 'Bearer ' + await renew(token))
+  return fetch(url, { ...init, headers })
 }
 
 async function forceLogout(message = '登录已过期，请重新登录'): Promise<void> {
@@ -136,19 +171,13 @@ httpClient.interceptors.response.use(
     const authEndpoint = isAuthEndpoint(config?.url)
 
     if (status === 401 && config && !authEndpoint) {
-      const hasRefreshToken = Boolean(getRefreshToken())
-      if (!config._retry && hasRefreshToken) {
+      const previous = String(config.headers.Authorization ?? '').replace(/^Bearer /, '')
+      if (!config._retry && previous && (getRefreshToken() || desktopSession)) {
         config._retry = true
-        try {
-          const token = await refreshOnce()
-          config.headers.Authorization = `Bearer ${token}`
-          return httpClient(config)
-        } catch {
-          await forceLogout()
-          return Promise.reject(new ApiError('登录已过期，请重新登录', 40101, 401))
-        }
+        config.headers.Authorization = 'Bearer ' + await renew(previous)
+        return httpClient(config)
       }
-      await forceLogout()
+      if (previous && previous === getAccessToken()) await forceLogout()
     }
 
     if (status === 401 && authEndpoint && payload?.code === 40104) {

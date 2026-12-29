@@ -1,202 +1,83 @@
 <template>
   <div class="flex flex-col items-center justify-center gap-6 p-6 md:p-10">
-    <!-- 账号设置 -->
-    <div class="flex w-full max-w-lg flex-col gap-2">
+    <section class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">{{ $t('settings.account.title') }}</h3>
-      <div class="bg-muted rounded-2xl overflow-hidden">
-        <button type="button" class="flex h-12 w-full items-center gap-2 px-3 text-left transition hover:bg-muted/70" @click="router.push(`/${userStore.profile?.username}`)">
-          <ColorfulIcon :icon="IconUserCircle" color="#6366F1" class="size-6" />
-          <span class="text-sm font-medium">个人主页</span>
-          <div class="flex-1"></div>
-          <span class="max-w-[50%] truncate text-xs text-gray-500 dark:text-gray-300">@{{ userStore.profile?.username }}</span>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </button>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconPhone" color="#EC4899" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.account.phone') }}</span>
-          <div class="flex-1"></div>
-          <span class="text-xs text-gray-500 dark:text-gray-300">{{ userStore.profile?.phone || '未绑定' }}</span>
-          <Button variant="ghost" class="h-8 text-blue-500 hover:text-blue-600" @click="toast.info('手机号绑定功能暂未开放')">绑定</Button>
-        </div>
-        <template v-for="account in oauthAccounts" :key="account.code">
-          <div class="border-t border-border"></div>
-          <div class="flex h-12 items-center gap-2 px-3">
-            <ColorfulIcon :icon="oauthIcon(account.code)" :color="oauthColor(account.code)" class="size-6" />
-            <span class="text-sm font-medium">{{ account.name }}</span>
-            <div class="flex-1"></div>
-            <span class="text-xs text-gray-500 dark:text-gray-300">
-              {{ account.linked ? '已关联' : account.enabled ? '未关联' : '未启用' }}
-            </span>
-            <Button
-              v-if="account.linked"
-              variant="ghost"
-              class="h-8 text-red-600 hover:text-red-700"
-              :disabled="Boolean(oauthBusy)"
-              @click="askUnlink(account)"
-            >解绑</Button>
-            <Button
-              v-else
-              variant="ghost"
-              class="h-8 text-blue-500 hover:text-blue-600"
-              :disabled="Boolean(oauthBusy)"
-              @click="account.enabled ? startOAuthBind(account) : toast.info('该登录方式未启用')"
-            >
-              <Spinner v-if="oauthBusy === account.code" class="mr-1 size-3.5" />
-              绑定
-            </Button>
-          </div>
-        </template>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconMail" color="#0EA5E9" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.account.email') }}</span>
-          <div class="flex-1"></div>
-          <span class="text-xs text-gray-500 dark:text-gray-300">{{ userStore.profile?.email || '未绑定' }}</span>
-          <Button variant="ghost" class="h-8 text-blue-500 hover:text-blue-600" @click="openSecurity('email')">{{ $t('settings.other.change') }}</Button>
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconKey" color="#F97316" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.account.password') }}</span>
-          <div class="flex-1"></div>
-          <Button variant="ghost" class="h-8 text-blue-500 hover:text-blue-600" @click="openSecurity('password')">{{ userStore.profile?.hasPassword ? '修改密码' : '设置密码' }}</Button>
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconShieldCheck" color="#22C55E" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.account.2fa') }}</span>
-          <div class="flex-1"></div>
-          <Button variant="ghost" class="h-8 text-blue-500 hover:text-blue-600" @click="handleTwoFactor">{{ userStore.profile?.twoFactorEnabled ? '管理' : '开启' }}</Button>
-        </div>
-        <div class="border-t border-border"></div>
-        <button type="button" class="flex h-12 w-full items-center gap-2 px-3 text-left text-red-600 transition hover:bg-red-50 dark:hover:bg-red-950/20" @click="openSecurity('delete')">
-          <ColorfulIcon :icon="IconUserX" color="#EF4444" class="size-6" />
-          <span class="text-sm font-medium">注销账户</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4" />
-        </button>
-      </div>
-    </div>
-    <!-- 团队设置 -->
-    <div class="flex w-full max-w-lg flex-col gap-2">
+      <SettingRow link label="个人主页" :description="'@' + userStore.profile?.username" @click="router.push('/' + userStore.profile?.username)" />
+      <SettingRow :label="$t('settings.account.phone')" :description="userStore.profile?.phone || '未绑定'">
+        <Button variant="outline" size="sm" @click="toast.info('手机号绑定功能暂未开放')">绑定</Button>
+      </SettingRow>
+      <SettingRow v-for="account in oauthAccounts" :key="account.code" :label="account.name"
+        :description="account.linked ? '已关联' : account.enabled ? '未关联' : '未启用'">
+        <Button variant="outline" size="sm" :disabled="Boolean(oauthBusy) || (!account.linked && !account.enabled)"
+          @click="account.linked ? askUnlink(account) : startOAuthBind(account)">
+          <Spinner v-if="oauthBusy === account.code" />
+          <component :is="oauthIcon(account.code)" v-else class="size-4" />
+          {{ account.linked ? '解绑' : '绑定' }}
+        </Button>
+      </SettingRow>
+      <SettingRow :label="$t('settings.account.email')" :description="userStore.profile?.email || '未绑定'">
+        <Button variant="outline" size="sm" @click="openSecurity('email')">{{ $t('settings.other.change') }}</Button>
+      </SettingRow>
+      <SettingRow :label="$t('settings.account.password')" :description="userStore.profile?.hasPassword ? '已设置登录密码' : '尚未设置登录密码'">
+        <Button variant="outline" size="sm" @click="openSecurity('password')">{{ userStore.profile?.hasPassword ? '修改密码' : '设置密码' }}</Button>
+      </SettingRow>
+      <SettingRow :label="$t('settings.account.2fa')" :description="userStore.profile?.twoFactorEnabled ? '已启用额外的登录验证' : '登录时增加一道验证，保护账号安全。'">
+        <Button variant="outline" size="sm" @click="handleTwoFactor">{{ userStore.profile?.twoFactorEnabled ? '管理' : '开启' }}</Button>
+      </SettingRow>
+      <SettingRow link label="登录设备管理" description="查看最近活动，退出其他设备上的登录。" @click="devicesOpen = true" />
+      <SettingRow link danger label="注销账户" description="永久删除此账户，请谨慎操作。" @click="openSecurity('delete')" />
+    </section>
+    <section class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">{{ $t('settings.teams.title') }}</h3>
-      <div class="bg-muted rounded-2xl overflow-hidden">
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleMyTeams">
-          <ColorfulIcon :icon="IconUsers" color="#0EA5E9" class="size-6" />
-          <span class="text-sm font-medium">我的团队</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleCreateTeam">
-          <ColorfulIcon :icon="IconUsers" color="#6366F1" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.teams.create') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-      </div>
-    </div>
-    <!-- 基础设置 -->
-    <div class="flex w-full max-w-lg flex-col gap-2">
+      <SettingRow link label="我的团队" description="管理已加入的团队，处理团队邀请。" @click="handleMyTeams" />
+      <SettingRow link :label="$t('settings.teams.create')" description="与成员共享频道和技能。" @click="handleCreateTeam" />
+    </section>
+    <section v-if="supportsAgent" class="flex w-full max-w-lg flex-col gap-2">
+      <h3 class="text-lg font-bold">Agent</h3>
+      <SettingRow label="默认权限" description="应用于此设备上的新对话，可在研究模式中单独调整。">
+        <AgentPermissionMenu defaults />
+      </SettingRow>
+      <SettingRow label="任务完成提醒" description="窗口未聚焦时显示对话标题和工作空间并播放提示音，点击通知查看结果。">
+        <Switch v-model="completionAlerts" aria-label="任务完成提醒" />
+      </SettingRow>
+      <SettingRow label="授权提醒" description="需要批准操作时发送系统通知并播放提示音，点击通知返回对话。">
+        <Switch v-model="approvalAlerts" aria-label="授权提醒" />
+      </SettingRow>
+    </section>
+    <MemorySettings v-if="userStore.hasPermission('chat:use')" :key="String(userStore.profile?.id)" />
+    <section class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">{{ $t('settings.preferences.title') }}</h3>
-      <div class="bg-muted rounded-2xl overflow-hidden">
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconBrightness" color="#8B5CF6" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.preferences.theme') }}</span>
-          <div class="flex-1"></div>
-          <Select @update:modelValue="handleChangeTheme" v-model="configStore.configInfo.theme">
-            <SelectTrigger class="h-8 w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="system">{{ $t('settings.preferences.theme.system') }}</SelectItem>
-              <SelectItem value="light">{{ $t('settings.preferences.theme.light') }}</SelectItem>
-              <SelectItem value="dark">{{ $t('settings.preferences.theme.dark') }}</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconLanguage" color="#10B981" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.preferences.language') }}</span>
-          <div class="flex-1"></div>
-          <Select @update:modelValue="handleChangeLanguage" v-model="configStore.configInfo.language">
-            <SelectTrigger class="h-8 w-36">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="zhCn">简体中文</SelectItem>
-              <SelectItem value="enUs">English</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2">
-          <ColorfulIcon :icon="IconWorldSearch" color="#F59E0B" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.preferences.auto_websearch') }}</span>
-          <div class="flex-1"></div>
-          <Switch :model-value="autoWebSearch" :disabled="savingPreference" @update:model-value="changeAutoWebSearch" />
-        </div>
-      </div>
-    </div>
-    <!-- 模型 -->
-    <div class="flex w-full max-w-lg flex-col gap-2">
+      <SettingRow :label="$t('settings.preferences.theme')" description="选择浅色、深色或跟随系统。">
+        <PreferenceMenu :label="$t('settings.preferences.theme')" :model-value="configStore.configInfo.theme"
+          :options="[
+            { value: THEMES.SYSTEM, label: $t('settings.preferences.theme.system') },
+            { value: THEMES.LIGHT, label: $t('settings.preferences.theme.light') },
+            { value: THEMES.DARK, label: $t('settings.preferences.theme.dark') },
+          ]" @update:model-value="configStore.setTheme" />
+      </SettingRow>
+      <SettingRow :label="$t('settings.preferences.language')" description="设置应用界面使用的语言。">
+        <PreferenceMenu :label="$t('settings.preferences.language')" :model-value="configStore.configInfo.language"
+          :options="languages" @update:model-value="configStore.setLanguage" />
+      </SettingRow>
+      <SettingRow :label="$t('settings.preferences.auto_websearch')" description="根据提问自动搜索网页，补充最新信息。">
+        <Switch :model-value="autoWebSearch" :aria-label="$t('settings.preferences.auto_websearch')" :disabled="savingPreference" @update:model-value="changeAutoWebSearch" />
+      </SettingRow>
+    </section>
+    <section class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">{{ $t('settings.models.title') }}</h3>
-      <div class="bg-muted rounded-2xl overflow-hidden">
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleModelList">
-          <ColorfulIcon :icon="IconBrain" color="#7C3AED" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.models.list') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-      </div>
-    </div>
-    <!-- 帮助与反馈 -->
-    <div class="flex w-full max-w-lg flex-col gap-2">
+      <SettingRow link :label="$t('settings.models.list')" description="查看可用模型和模型信息。" @click="handleModelList" />
+    </section>
+    <section class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">{{ $t('settings.help_feedback.title') }}</h3>
-      <div class="bg-muted rounded-2xl overflow-hidden">
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleHelp">
-          <ColorfulIcon :icon="IconHelp" color="#3B82F6" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.help_feedback.help') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleFeedback">
-          <ColorfulIcon :icon="IconMessageDots" color="#14B8A6" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.help_feedback.feedback') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-      </div>
-    </div>
-    <!-- 关于 -->
-    <div class="flex w-full max-w-lg flex-col gap-2">
+      <SettingRow link :label="$t('settings.help_feedback.help')" description="查看使用说明和常见问题。" @click="handleHelp" />
+      <SettingRow link :label="$t('settings.help_feedback.feedback')" description="提交使用中遇到的问题和建议。" @click="handleFeedback" />
+    </section>
+    <section class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">{{ $t('settings.about.title') }}</h3>
-      <div class="bg-muted rounded-2xl overflow-hidden">
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleAgreement">
-          <ColorfulIcon :icon="IconFileText" color="#64748B" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.about.service') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handlePrivacy">
-          <ColorfulIcon :icon="IconShieldLock" color="#475569" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.about.privacy') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-        <div class="border-t border-border"></div>
-        <div class="flex items-center px-3 h-12 gap-2 cursor-pointer" @click="handleLicense">
-          <ColorfulIcon :icon="IconCode" color="#0284C7" class="size-6" />
-          <span class="text-sm font-medium">{{ $t('settings.about.opensource') }}</span>
-          <div class="flex-1"></div>
-          <IconChevronRight class="size-4 text-muted-foreground" />
-        </div>
-      </div>
-    </div>
+      <SettingRow link :label="$t('settings.about.service')" description="了解服务条款与使用规则。" @click="handleAgreement" />
+      <SettingRow link :label="$t('settings.about.privacy')" description="了解个人信息的处理方式。" @click="handlePrivacy" />
+      <SettingRow link :label="$t('settings.about.opensource')" description="查看开源组件及其许可协议。" @click="handleLicense" />
+    </section>
     <!-- 退出登录 -->
     <div class="flex w-full max-w-lg pt-2">
       <Button variant="outline" class="w-full h-11 border-red-200 text-red-600 hover:bg-red-50" @click="handleLogout">
@@ -254,7 +135,7 @@
               :aria-pressed="draft.avatar === avatarPath(option.file)"
               @click="chooseAvatar(option.file)"
             >
-              <img :src="avatarThumbPath(option.file)" :alt="option.label" loading="lazy" decoding="async" class="h-full w-full rounded-xl object-cover" />
+              <img :src="resourceUrl(avatarThumbPath(option.file))" :alt="option.label" loading="lazy" decoding="async" class="h-full w-full rounded-xl object-cover" />
               <span
                 v-if="draft.avatar === avatarPath(option.file)"
                 class="absolute -right-1.5 -top-1.5 inline-flex size-5 items-center justify-center rounded-full bg-indigo-500 text-white shadow ring-2 ring-background"
@@ -318,6 +199,7 @@
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <LoginDevices v-model:open="devicesOpen" />
     <AccountSecurityDialog v-model:open="securityOpen" :mode="securityMode" @updated="onProfileUpdated" />
   </div>
 
@@ -341,8 +223,9 @@
 </template>
 
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { computed, onMounted, reactive, ref } from 'vue'
-import ColorfulIcon from '@/components/ui/colorful-icon/ColorfulIcon.vue'
+import SettingRow from '@/components/SettingRow.vue'
 import Switch from '@/components/ui/switch/Switch.vue'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -350,49 +233,23 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
+import PreferenceMenu from '@/components/PreferenceMenu.vue'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
-  IconUsers,
-  IconBrightness,
-  IconLanguage,
-  IconWorldSearch,
-  IconPhone,
-  IconBrandAppleFilled,
-  IconBrandGoogleFilled,
-  IconBrandGithub,
-  IconLink,
-  IconMail,
-  IconKey,
-  IconShieldCheck,
-  IconBrain,
-  IconHelp,
-  IconMessageDots,
-  IconFileText,
-  IconShieldLock,
-  IconCode,
-  IconLogout,
-  IconChevronRight,
-  IconUserCircle,
-  IconArrowsShuffle,
-  IconCheck,
-  IconUpload,
-  IconUserX
+  IconLogout, IconArrowsShuffle, IconCheck, IconUpload,
 } from "@tabler/icons-vue"
+import LoginDevices from '@/components/LoginDevices.vue'
 import AccountSecurityDialog from '@/components/AccountSecurityDialog.vue'
-import { useConfigStore, THEMES, LocaleType } from '@/stores/config'
+import { useConfigStore, THEMES, type LocaleType } from '@/stores/config'
 import { useRouter } from 'vue-router'
-import type { AcceptableValue } from 'reka-ui'
 import { toast } from 'vue-sonner'
 import { useUserStore } from '@/stores/user'
 import { useSiteStore } from '@/stores/site'
 import { AVATAR_OPTIONS, avatarPath, avatarThumbnailFromUrl, avatarThumbPath } from '@/lib/avatars'
 import { userApi } from '@/api'
+import { approvalAlerts, completionAlerts, supportsAgent } from '@/api/desktop-agent'
+import MemorySettings from '@/components/MemorySettings.vue'
+import AgentPermissionMenu from '@/components/AgentPermissionMenu.vue'
+import { oauthIcon } from '@/lib/oauth-icons'
 import { oauthApi, type UserOAuthAccount } from '@/api/oauth'
 
 const router = useRouter()
@@ -520,30 +377,13 @@ async function saveNickname(): Promise<void> {
 }
 
 const securityOpen = ref(false)
+const devicesOpen = ref(false)
 const securityMode = ref<'password' | 'twofa' | 'email' | 'delete' | 'models'>('password')
 const oauthAccounts = ref<UserOAuthAccount[]>([])
 const oauthLoading = ref(false)
 const oauthBusy = ref('')
 const oauthUnlinkOpen = ref(false)
 const oauthUnlinkTarget = ref<UserOAuthAccount | null>(null)
-const oauthIcons: Record<string, any> = {
-  GOOGLE: IconBrandGoogleFilled,
-  APPLE: IconBrandAppleFilled,
-  GITHUB: IconBrandGithub,
-  OIDC: IconLink,
-}
-const oauthColors: Record<string, string> = {
-  GOOGLE: '#EA4335',
-  APPLE: '#111827',
-  GITHUB: '#6B7280',
-  OIDC: '#6366F1',
-}
-function oauthIcon(code: string) {
-  return oauthIcons[code] || IconLink
-}
-function oauthColor(code: string) {
-  return oauthColors[code] || '#6366F1'
-}
 async function loadOAuthAccounts() {
   oauthLoading.value = true
   try {
@@ -619,15 +459,10 @@ async function changeAutoWebSearch(value: boolean) {
   }
 }
 
-// 切换外观
-function handleChangeTheme(val: AcceptableValue) {
-  configStore.setTheme(val as THEMES)
-}
-
-// 切换语言
-function handleChangeLanguage(val: AcceptableValue) {
-  configStore.setLanguage(val as LocaleType)
-}
+const languages: { value: LocaleType, label: string }[] = [
+  { value: 'zhCn', label: '简体中文' },
+  { value: 'enUs', label: 'English' },
+]
 
 // 点击事件
 function handleCreateTeam() {

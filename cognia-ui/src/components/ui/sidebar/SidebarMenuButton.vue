@@ -19,7 +19,7 @@ const props = withDefaults(defineProps<SidebarMenuButtonProps & {
   class: "cursor-pointer",
 })
 
-const { isMobile, state } = useSidebar()
+const { isMobile } = useSidebar()
 
 const delegatedProps = reactiveOmit(props, "tooltip")
 </script>
@@ -29,7 +29,7 @@ const delegatedProps = reactiveOmit(props, "tooltip")
     <slot />
   </SidebarMenuButtonChild>
 
-  <Tooltip v-else>
+  <Tooltip v-else :delay-duration="350" disable-hoverable-content>
     <TooltipTrigger as-child>
       <SidebarMenuButtonChild v-bind="{ ...delegatedProps, ...$attrs }">
         <slot />
@@ -38,7 +38,9 @@ const delegatedProps = reactiveOmit(props, "tooltip")
     <TooltipContent
       side="right"
       align="center"
-      :hidden="state !== 'collapsed' || isMobile"
+      data-sidebar-tip
+      class="pointer-events-none max-w-xs break-all"
+      :hidden="isMobile"
     >
       <template v-if="typeof tooltip === 'string'">
         {{ tooltip }}

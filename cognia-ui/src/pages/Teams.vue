@@ -21,7 +21,7 @@
       </div>
       <div class="grid gap-3">
         <div v-for="invitation in invitations" :key="invitation.id" class="flex flex-col gap-3 rounded-xl border bg-background p-3 sm:flex-row sm:items-center">
-          <img :src="invitation.teamLogoUrl || '/logo.png'" :alt="invitation.teamName" class="size-11 rounded-xl object-cover ring-1 ring-border" />
+          <img :src="resourceUrl(invitation.teamLogoUrl || '/logo.png')" :alt="invitation.teamName" class="size-11 rounded-xl object-cover ring-1 ring-border" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium">{{ invitation.teamName }}</p>
             <p class="mt-0.5 truncate text-xs text-muted-foreground">{{ invitation.inviterName }} 邀请你加入 · {{ invitation.teamDescription || '团队邀请' }}</p>
@@ -61,7 +61,7 @@
         :to="`/${team.slug}`"
         class="group flex gap-4 rounded-2xl border bg-card p-4 transition hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-md"
       >
-        <img :src="team.logoUrl || '/logo.png'" :alt="team.name" class="size-12 shrink-0 rounded-xl object-cover ring-1 ring-border" />
+        <img :src="resourceUrl(team.logoUrl || '/logo.png')" :alt="team.name" class="size-12 shrink-0 rounded-xl object-cover ring-1 ring-border" />
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
             <h2 class="truncate text-sm font-semibold">{{ team.name }}</h2>
@@ -84,7 +84,7 @@
 
         <div class="flex flex-col gap-4">
           <div class="flex items-center gap-3 rounded-xl border bg-muted/30 p-3">
-            <img :src="previewLogo" alt="团队 Logo 预览" class="size-12 rounded-xl object-cover ring-1 ring-border" />
+            <img :src="resourceUrl(previewLogo)" alt="团队 Logo 预览" class="size-12 rounded-xl object-cover ring-1 ring-border" />
             <div class="min-w-0">
               <p class="text-sm font-medium">{{ form.name || '团队名称' }}</p>
               <p class="truncate text-xs text-muted-foreground">{{ form.slug || '团队标识' }}</p>
@@ -124,6 +124,7 @@
 </template>
 
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'

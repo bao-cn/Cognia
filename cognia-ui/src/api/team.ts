@@ -1,7 +1,21 @@
 import { http } from './http'
 import type { AdminTeam, CreateTeamPayload, PageResult, TeamChannel, TeamDetail, TeamInvitation, TeamLink, TeamLimits, TeamSummary, TeamUserSearch } from '@/types/api'
 
+export interface TeamRequest {
+  id: string
+  userId: string
+  username: string
+  nickname?: string
+  reason: string
+  createdAt: string
+}
+
 export const teamApi = {
+  requests: (id: string) => http.get<TeamRequest[]>('/teams/' + id + '/requests'),
+  apply: (id: string, reason: string) => http.post<void>('/teams/' + id + '/requests', { reason }),
+  withdraw: (id: string, requestId: string) => http.delete('/teams/' + id + '/requests/' + requestId),
+  review: (id: string, requestId: string, approve: boolean) =>
+    http.post<void>('/teams/' + id + '/requests/' + requestId + '/review', { approve }),
   adminList(params: { page: number; size: number; keyword?: string }): Promise<PageResult<AdminTeam>> {
     return http.get<PageResult<AdminTeam>>('/admin/teams', { params })
   },

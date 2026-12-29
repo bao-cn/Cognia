@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
+import SkillLibrary from '@/components/SkillLibrary.vue'
 import Markdown from '@/components/Markdown.vue'
 import ContributionPanel from '@/components/ContributionPanel.vue'
 import TeamDetail from '@/pages/TeamDetail.vue'
@@ -494,6 +495,9 @@ watch(identity, load)
               </Button>
             </div>
           </section>
+
+          <SkillLibrary v-if="userStore.hasPermission('chat:use')" owner-type="USER" :owner-id="profile.id"
+            :owner-name="profile.username" :writable="profile.self" />
 
           <ContributionPanel
             v-if="profile.type === 'USER' && contribution"

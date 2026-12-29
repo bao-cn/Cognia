@@ -7,6 +7,9 @@ import { setupDomTranslator } from './locales/dom-translator.ts'
 import { permissionDirective } from './directives/permission.ts'
 
 import './assets/index.css'
+import { desktopPlatform } from '@/api/desktop-agent'
+
+if (desktopPlatform) document.documentElement.dataset.desktop = desktopPlatform
 
 const app = createApp(App)
 const pinia = createPinia()

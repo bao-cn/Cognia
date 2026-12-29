@@ -29,18 +29,22 @@ function channelUrl(channel: DiscoverChannel) {
   return `/${channel.ownerSlug}/${channel.slug}`
 }
 
+let revision = 0
 async function load() {
+  const request = ++revision
   loading.value = true
   error.value = ''
   try {
     const result = await discoverApi.channels({ tab: tab.value, period: tab.value === 'hot' ? period.value : undefined, page: page.value, size })
+    if (request !== revision) return
     items.value = result.records
     total.value = result.total
     pages.value = result.pages
   } catch (err: any) {
+    if (request !== revision) return
     error.value = err?.message || '加载发现广场失败'
   } finally {
-    loading.value = false
+    if (request === revision) loading.value = false
   }
 }
 
@@ -103,19 +107,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <h1 class="flex items-center gap-2 text-xl font-semibold">
-          <IconCompass class="size-5 text-muted-foreground" />发现广场
-        </h1>
-        <p class="text-sm text-muted-foreground">发现公开频道，订阅后用它们构建你的知识库对话。</p>
-      </div>
-      <Button variant="outline" size="sm" :disabled="loading" @click="load">
-        <IconRefresh class="mr-1 size-4" />刷新
-      </Button>
-    </div>
-
+  <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center gap-2">
       <div class="inline-flex h-9 items-center rounded-lg bg-muted p-1">
         <button type="button" class="rounded-md px-3 py-1 text-sm transition-colors"
@@ -130,6 +122,7 @@ onMounted(load)
           :variant="period === key ? 'default' : 'outline'" @click="period = key">{{ label }}</Button>
       </div>
       <span class="ml-auto text-xs text-muted-foreground">共 {{ total }} 个频道</span>
+      <Button variant="ghost" size="icon-sm" aria-label="刷新频道" :disabled="loading" @click="load"><IconRefresh /></Button>
     </div>
 
     <Alert v-if="error" variant="destructive"><AlertDescription>{{ error }}</AlertDescription></Alert>
@@ -142,7 +135,7 @@ onMounted(load)
       <p class="text-sm">暂时没有{{ tab === 'featured' ? '精选' : '热门' }}频道</p>
     </div>
     <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <article v-for="channel in items" :key="channel.id" class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+      <article v-for="channel in items" :key="channel.id" class="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 transition hover:border-teal-500/40 hover:shadow-sm">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="flex items-center gap-2">

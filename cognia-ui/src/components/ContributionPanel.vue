@@ -90,7 +90,7 @@ const totalCount = computed(() => props.data.total)
 const radar = computed(() => {
   const values = [props.data.radar.create, props.data.radar.update, props.data.radar.delete, props.data.radar.ticket]
   const sum = values.reduce((a, b) => a + b, 0) || 1
-  const labels = ['新增文档', '修订文档', '删除文档', '回复工单']
+  const labels = ['新增文档', '修订文档', '删除文档', '回复议题']
   const percentages = values.map((v) => Math.round((v / sum) * 100))
   return { values, percentages, labels }
 })
@@ -145,7 +145,7 @@ function activityText(item: UserContribution['activities'][number]) {
     case 'DOC_UPDATE':
       return `修订了「${channel}」中的文档`
     case 'TICKET_REPLY':
-      return `回复了「${channel}」的工单`
+      return `回复了「${channel}」的议题`
     default:
       return `在「${channel}」产生了贡献`
   }
@@ -245,7 +245,7 @@ function formatDay(value: string) {
             <p class="mt-2 text-xs text-muted-foreground">共 {{ data.channelCount }} 个频道 · {{ data.total }} 次贡献</p>
           </div>
           <div class="rounded-lg bg-muted/15 p-2">
-            <svg viewBox="0 0 280 240" class="h-56 w-full overflow-visible" role="img" aria-label="四维贡献分布：上为新增文档，右为修订文档，下为删除文档，左为回复工单">
+            <svg viewBox="0 0 280 240" class="h-56 w-full overflow-visible" role="img" aria-label="四维贡献分布：上为新增文档，右为修订文档，下为删除文档，左为回复议题">
               <line v-for="axis in axisPoints" :key="axis.x" :x1="140" :y1="112" :x2="axis.x" :y2="axis.y" class="stroke-border" stroke-width="1" />
               <polygon :points="`140,34 218,112 140,190 62,112`" fill="none" class="stroke-border" stroke-width="1" />
               <polygon :points="`140,73 179,112 140,151 101,112`" fill="none" class="stroke-border" stroke-width="1" />
@@ -254,7 +254,7 @@ function formatDay(value: string) {
               <text x="140" y="23" text-anchor="middle" class="fill-foreground/70" font-size="11" font-weight="600">新增文档</text>
               <text x="226" y="116" text-anchor="start" class="fill-foreground/70" font-size="11" font-weight="600">修订文档</text>
               <text x="140" y="205" text-anchor="middle" class="fill-foreground/70" font-size="11" font-weight="600">删除文档</text>
-              <text x="54" y="116" text-anchor="end" class="fill-foreground/70" font-size="11" font-weight="600">回复工单</text>
+              <text x="54" y="116" text-anchor="end" class="fill-foreground/70" font-size="11" font-weight="600">回复议题</text>
             </svg>
           </div>
         </div>
@@ -298,7 +298,7 @@ function formatDay(value: string) {
           <DialogDescription>贡献统计用于展示你在公开频道中的参与记录。</DialogDescription>
         </DialogHeader>
         <div class="space-y-2 text-sm text-muted-foreground">
-          <p>新增文档、修订文档、删除文档和回复工单都会计入活动记录。</p>
+          <p>新增文档、修订文档、删除文档和回复议题都会计入活动记录。</p>
           <p>团队标签仅展示所选年份内有贡献的团队；历史记录不会因频道或团队后续被删除而消失。</p>
           <p>贡献面板默认公开，你可以随时关闭公开可见性；关闭后仅自己可见。</p>
         </div>

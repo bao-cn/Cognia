@@ -59,6 +59,12 @@ export interface LoginEmailCodePayload {
   turnstileToken?: string
 }
 
+export interface PasswordResetPayload {
+  account: string
+  code: string
+  newPassword: string
+}
+
 export interface LoginTwoFactorPayload {
   account: string
   code: string
@@ -177,6 +183,7 @@ export interface PublicSiteSettings {
   loginCaptchaEnabled: boolean
   twoFactorEnabled: boolean
   emailCodeLoginEnabled: boolean
+  passwordResetEnabled: boolean
   turnstileConfigured: boolean
   turnstileSiteKey?: string
   turnstileRegion?: 'global' | 'china'
@@ -199,6 +206,7 @@ export interface AdminSiteSettings {
   loginCaptchaEnabled: boolean
   twoFactorEnabled: boolean
   emailCodeLoginEnabled: boolean
+  passwordResetEnabled: boolean
   registrationEmailWhitelistEnabled: boolean
   registrationEmailWhitelist: string[]
   turnstileSiteKey?: string
@@ -235,6 +243,7 @@ export interface UpdateSiteSettingsPayload {
   loginCaptchaEnabled?: boolean
   twoFactorEnabled?: boolean
   emailCodeLoginEnabled?: boolean
+  passwordResetEnabled?: boolean
   registrationEmailWhitelistEnabled?: boolean
   registrationEmailWhitelist?: string[]
   turnstileSiteKey?: string
@@ -618,6 +627,7 @@ export interface ChannelCard {
   updateTime: string
   featured?: boolean
   webSearchEnabled?: boolean
+  issueEnabled?: boolean
   archived?: boolean
 }
 
@@ -661,6 +671,7 @@ export interface DiscoverChannel extends ChannelCard {
 }
 
 export interface ChatCapabilities {
+  retrievalAvailable?: boolean
   webSearchEnabled: boolean
   allowUserWebSearch: boolean
   webSearchAvailable: boolean
@@ -750,6 +761,7 @@ export interface ChannelEmbeddingJob {
 }
 
 export interface ChannelProcessingRecord {
+  jobId?: string
   documentId: string
   name: string
   documentType?: string
@@ -774,6 +786,8 @@ export interface EmbeddingDimensionCheck {
 }
 
 export interface ChannelEmbeddingStatus {
+  visualEnabled: boolean
+  visualCount: number
   embeddingReady: boolean
   pendingChunks: number
   reembedding: boolean
@@ -819,6 +833,7 @@ export interface UpdateChannelPayload {
   description?: string
   isPublic?: boolean
   webSearchEnabled?: boolean
+  issueEnabled?: boolean
 }
 
 export interface RecycleBinEntry {
@@ -881,7 +896,7 @@ export interface RemoteModel {
   ownedBy?: string
 }
 
-export type ModelType = 'CHAT' | 'EMBEDDING' | 'RERANK'
+export type ModelType = 'CHAT' | 'EMBEDDING' | 'VISUAL_EMBEDDING' | 'RERANK'
 
 /** One selectable reasoning level and the provider value it maps to. */
 export interface ReasoningLevel {
@@ -938,6 +953,8 @@ export interface PublicChatModel {
   supportsTools: boolean
   thinking: boolean
   supportsVision?: boolean
+  reasoningEffort?: string | null
+  reasoningLevels?: string[]
 }
 
 export interface RagSettings {
@@ -960,6 +977,9 @@ export interface RagSettings {
   retrievalCacheMaxEntries: number
   titleGenerationEnabled: boolean
   contextCompressionThreshold: number
+  visualEmbeddingEnabled?: boolean
+  visualEmbeddingModelId?: number
+  visualContextEnabled?: boolean
   imageEmbeddingEnabled?: boolean
   imageCaptionModelId?: number
   imageCaptionPrompt?: string
@@ -986,6 +1006,9 @@ export interface UpdateRagSettingsPayload {
   retrievalCacheMaxEntries?: number
   titleGenerationEnabled?: boolean
   contextCompressionThreshold?: number
+  visualEmbeddingEnabled?: boolean
+  visualEmbeddingModelId?: number
+  visualContextEnabled?: boolean
   imageEmbeddingEnabled?: boolean
   imageCaptionModelId?: number
   imageCaptionPrompt?: string
@@ -996,9 +1019,12 @@ export interface PromptSettings {
   ragPrompt?: string
   expiredPrompt?: string
   toolPrompt?: string
+  agentPlanPrompt?: string
+  agentAnswerPrompt?: string
   botSystemPrompt?: string
   compressionPrompt?: string
   imageCaptionPrompt?: string
+  templates?: Record<string, string>
   updatedAt?: string
 }
 
@@ -1007,12 +1033,17 @@ export interface UpdatePromptSettingsPayload {
   ragPrompt?: string
   expiredPrompt?: string
   toolPrompt?: string
+  agentPlanPrompt?: string
+  agentAnswerPrompt?: string
   botSystemPrompt?: string
   compressionPrompt?: string
   imageCaptionPrompt?: string
+  templates?: Record<string, string>
 }
 
 export interface ToolSettings {
+  agent?: import('../../electron/policy').AgentSettings
+  disabledTools?: string[]
   webSearchEnabled: boolean
   webSearchEndpoint?: string
   webSearchApiKeyConfigured: boolean
@@ -1022,6 +1053,8 @@ export interface ToolSettings {
 }
 
 export interface UpdateToolSettingsPayload {
+  agent?: import('../../electron/policy').AgentSettings
+  disabledTools?: string[]
   webSearchEnabled?: boolean
   webSearchEndpoint?: string
   webSearchApiKey?: string
@@ -1072,6 +1105,7 @@ export interface TraceReplayResult {
 }
 
 export interface ChatConversation {
+  workspaceId?: string
   id: string
   title: string
   modelId?: number
@@ -1112,7 +1146,43 @@ export interface ChatMessageAttachment {
   key?: string
 }
 
+export interface PlanningUsage {
+  promptTokens: number
+  completionTokens: number
+  cacheHitTokens: number
+  cacheKnown: boolean
+  estimated: boolean
+  summaryTokens: number
+  llmRounds: number
+  toolSteps: number
+  modelMs: number
+  toolMs: number
+}
+
+export interface ChatUsageInfo extends Partial<PlanningUsage> {
+  promptTokens: number
+  completionTokens: number
+  cacheHitTokens?: number
+  cacheMissTokens?: number
+  ttftMs?: number
+  legacy?: boolean
+  planning?: PlanningUsage
+}
+
+export interface ChatContextInfo {
+  usedTokens: number
+  maxTokens: number
+  percent?: number
+  estimated?: boolean
+  compressionThreshold?: number
+  summaryTokens?: number
+  compressed?: boolean
+  droppedMessages?: number
+}
+
 export interface ChatMessageMetrics {
+  skillRefs?: import('@/lib/inline-skills').SkillRef[]
+  execution?: import('@/lib/agent-history').TurnHistory
   cache?: {
     hitType?: 'SEMANTIC' | 'RETRIEVAL' | 'NONE'
     similarity?: number
@@ -1121,20 +1191,8 @@ export interface ChatMessageMetrics {
     requests?: number
     hitRate?: number
   }
-  context?: {
-    usedTokens?: number
-    maxTokens?: number
-    percent?: number
-    compressionThreshold?: number
-    compressed?: boolean
-    droppedMessages?: number
-  }
-  usage?: {
-    promptTokens?: number
-    completionTokens?: number
-    cacheHitTokens?: number
-    cacheMissTokens?: number
-  }
+  context?: ChatContextInfo
+  usage?: ChatUsageInfo
 }
 
 export interface ChatConversationMessage {
@@ -1235,7 +1293,7 @@ export interface DashboardOverview {
 
 export interface DashboardLatency {
   avgRetrievalMs: number
-  avgVectorMs: number
+  avgVectorMs?: number
   avgRerankMs: number
   avgQaMs: number
   p50QaMs: number
@@ -1245,8 +1303,8 @@ export interface DashboardLatency {
 
 export interface DashboardTrend { date: string; qa: number; retrieval: number; llm: number }
 export interface DashboardFileType { type: string; count: number; bytes: number }
-export interface DashboardModelStat { modelName: string; calls: number; inputTokens: number; outputTokens: number; errors: number; avgDurationMs: number }
-export interface DashboardTokenStat { name: string; inputTokens: number; outputTokens: number; embeddingTokens: number }
+export interface DashboardModelStat { key: string; requests: number; modelName: string; calls: number; inputTokens: number; outputTokens: number; errors: number; avgDurationMs: number }
+export interface DashboardTokenStat { key: string; name: string; inputTokens: number; outputTokens: number; embeddingTokens: number }
 export interface DashboardErrorCode { errorType: string; count: number }
 export interface DashboardTask {
   code: string; name: string; enabled: boolean; lastStatus?: string; lastRunAt?: string; lastMessage?: string
@@ -1257,9 +1315,14 @@ export interface DashboardOps {
   vectorWorkerStatus: string; vectorQueue: number
   scheduledStatus: string; scheduledEnabled: number; scheduledFailed: number
   dbConnections: number; vectorIndexBytes: number; slowQueries: number
-  redisMemory: string; redisHitRate: number
-  minioStorageBytes: number; minioObjects: number; lifecycleDays: number
+  redisMemory: string; redisHitRate?: number
+  minioStorageBytes: number; minioObjects: number; lifecycleDays?: number
   queueAvailable: boolean; queueBacklog: number; queueConsumeRate: number; queueFailed: number; queueRetry: number
+  queueRunning: number; queueExpired: number; queueUnresolved: number; scheduledNeverRun: number
+  embeddingCalls: number; embeddingFailures: number; consecutiveFailures: number; embeddingSuccessRate?: number
+  embeddingUnhealthy: boolean; healthFailureThreshold: number; queueAlertDepth: number
+  jobFailureRate: number; failureAlertPercent: number; alertEmailEnabled: boolean
+  visualIndexBytes: number; invalidIndexes: number
   warnings: string[]
 }
 
@@ -1461,4 +1524,35 @@ export interface BotUserBinding {
   username?: string
   nickname?: string
   createTime?: string
+}
+
+export interface SkillDraft {
+  ownerType: 'USER' | 'TEAM'
+  ownerId: string
+  name: string
+  description: string
+  instructions: string
+  isPublic: boolean
+}
+
+export interface Skill extends SkillDraft {
+  local?: boolean
+  builtin?: boolean
+  enabled: boolean
+  id: string
+  ownerSlug: string
+  member: boolean
+  canEdit: boolean
+  subscribed: boolean
+}
+
+export interface AdminSkill {
+  id: string
+  ownerType: 'USER' | 'TEAM'
+  ownerSlug: string
+  name: string
+  isPublic: boolean
+  enabled: boolean
+  subscribers: number
+  publicInstructions?: string
 }

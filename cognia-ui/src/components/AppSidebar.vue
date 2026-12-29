@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import NavHistory from '@/components/NavHistory.vue'
-import NavChannel from '@/components/NavChannel.vue'
+import NavWorkspace from '@/components/NavWorkspace.vue'
+import { supportsAgent } from '@/api/desktop-agent'
 import NavMain from '@/components/NavMain.vue'
 import ConsoleNavMain from '@/components/console/NavMain.vue'
 import NavUser from '@/components/NavUser.vue'
@@ -19,9 +20,6 @@ import { defineEmits, defineProps } from 'vue'
 const emit = defineEmits<{
   'newChat': []
   'temporaryChat': []
-  'archiveConversation': [item: { id: string, name: string }]
-  'pinConversation': [item: { id: string, name: string, pinned?: boolean }]
-  'favoriteConversation': [item: { id: string, name: string, favorited?: boolean }]
 }>()
 
 defineProps({
@@ -70,14 +68,11 @@ defineProps({
         </SidebarMenuItem>
       </SidebarMenu>
     </SidebarHeader>
-    <SidebarContent class="overflow-hidden">
+    <SidebarContent class="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain">
       <NavMain v-if="!isAdmin" @new-chat="emit('newChat')" @temporary-chat="emit('temporaryChat')"/>
       <ConsoleNavMain v-if="isAdmin" :items="data?.navMain" />
-      <NavChannel v-if="!isAdmin" :items="data?.channels" />
-      <NavHistory v-if="!isAdmin" :items="data?.documents" @new="emit('newChat')"
-        @archive="emit('archiveConversation', $event)"
-        @pin="emit('pinConversation', $event)"
-        @favorite="emit('favoriteConversation', $event)" />
+      <NavWorkspace v-if="!isAdmin && supportsAgent" />
+      <NavHistory v-if="!isAdmin" @new="emit('newChat')" />
     </SidebarContent>
     <SidebarFooter>
       <NavUser />

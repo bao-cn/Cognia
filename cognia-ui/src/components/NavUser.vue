@@ -118,7 +118,7 @@ async function handleLogout(): Promise<void> {
             </DropdownMenuItem>
             <DropdownMenuItem @click="router.push('/archive')">
               <IconArchive />
-              归档对话
+              归档
             </DropdownMenuItem>
             <!-- 
             <DropdownMenuItem @click="toast.info('帮助中心即将上线')">

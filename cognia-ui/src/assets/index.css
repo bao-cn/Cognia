@@ -218,3 +218,76 @@
     );
   }
 }
+
+/* Keep native caption controls above the app. The title doubles as a drag region. */
+html[data-desktop] {
+  & body, & body * { user-select: none !important; }
+  & :is(input, textarea, [contenteditable="true"], [data-chat-text], [data-chat-text] *) {
+    user-select: text !important;
+  }
+  & [data-chat-text] :is(button, button *) { user-select: none !important; }
+
+  & [data-slot="sidebar-inset"] > header:first-child,
+  & [data-slot="sidebar-header"] { -webkit-app-region: drag; }
+
+  & :is(button, a, input, textarea, [role="button"], [data-state]) { -webkit-app-region: no-drag; }
+
+  --native-caption-height: max(36px, env(titlebar-area-height, 0px));
+  --caption-height: var(--native-caption-height);
+
+  & .window-actions { -webkit-app-region: no-drag; }
+  & [data-slot="sidebar-wrapper"] { position: relative; }
+  & [data-slot="sidebar-inset"] { height: auto; min-width: 0; }
+
+  /* Reserve vertical space above main. macOS can use the open sidebar for its lights. */
+  &:not([data-desktop="darwin"]),
+  &[data-desktop="darwin"]:not(:has([data-slot="sidebar"][data-state="expanded"])) {
+    & [data-slot="sidebar-wrapper"]::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto;
+      height: var(--caption-height);
+      -webkit-app-region: drag;
+    }
+    & [data-slot="sidebar-inset"] { margin-top: calc(var(--caption-height) + 4px); }
+  }
+
+  & #app:not(:has([data-slot="sidebar-wrapper"]))::before {
+    content: "";
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: var(--native-caption-height);
+    z-index: 49;
+    -webkit-app-region: drag;
+    background: var(--background);
+  }
+  & #app:not(:has([data-slot="sidebar-wrapper"])) > div:first-child {
+    padding-top: var(--native-caption-height);
+    background: var(--background);
+  }
+}
+/* Let the native window material show through the sidebar and its gutters. */
+html:is([data-desktop="darwin"], [data-desktop="win32"]) {
+  & body, & [data-slot="sidebar-wrapper"] { background: transparent; }
+}
+html[data-desktop="darwin"] {
+  --caption-height: 40px;
+  & [data-slot="sidebar-header"] { padding-top: var(--caption-height); }
+  & [data-slot="sidebar-container"] [data-sidebar="sidebar"] { background: transparent; }
+}
+html[data-desktop="win32"] [data-slot="sidebar-container"] [data-sidebar="sidebar"] {
+  background: color-mix(in oklab, var(--sidebar) 62%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="trace-line"][data-status="running"] > [data-slot="trace-title"],
+  [data-slot="attachment"][data-state="processing"] [data-slot="attachment-title"] {
+    background: linear-gradient(105deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%) 100% 0 / 240% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: agent-shimmer 2s linear infinite;
+  }
+  @keyframes agent-shimmer {
+    to { background-position: -80% 0; }
+  }
+}

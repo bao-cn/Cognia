@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useChatStore } from '@/stores/chat'
 import { SidebarTrigger } from '@/components/ui/sidebar'
-import NotificationBell from '@/components/NotificationBell.vue'
+import WindowActions from '@/components/WindowActions.vue'
 
 const route = useRoute()
 const chatStore = useChatStore()
@@ -33,6 +33,11 @@ const subtitle = computed(() => {
   if (isChatRoute.value)
     return 'Cognia 可能会出错，请核查重要信息'
   switch (route.name) {
+    case 'Skills':
+    case 'MyChannels':
+      return '频道与技能'
+    case 'Discover':
+      return '探索社区分享'
     case 'Favorites':
       return '把重要内容留在手边'
     case 'SettingsTeams':
@@ -51,29 +56,15 @@ const subtitle = computed(() => {
 
 <template>
   <header class="flex h-13 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-13">
-    <div class="flex w-full items-center gap-1 px-4 lg:gap-2 lg:px-6">
-      <SidebarTrigger class="-ml-1" />
-      <div class="flex-1"></div>
-      <div class="flex flex-col gap-1 text-center">
-        <h1 class="max-w-[min(50vw,520px)] truncate text-base font-medium" :title="title">
-        {{ displayTitle }}
-      </h1>
-      <p class="text-xs text-muted-foreground">
-        {{ subtitle }}
-      </p>
+    <div class="flex w-full min-w-0 items-center gap-3 px-4 lg:px-6">
+      <SidebarTrigger class="-ml-1 shrink-0" />
+      <div class="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
+        <h1 class="w-full max-w-[min(50vw,520px)] truncate text-base font-medium" :title="title">
+          {{ displayTitle }}
+        </h1>
+        <p class="w-full truncate text-xs text-muted-foreground">{{ subtitle }}</p>
       </div>
-      <div class="flex-1"></div>
-      <div class="ml-auto flex items-center gap-2">
-        <NotificationBell />
-        <!-- <Button variant="ghost" as-child size="sm" class="hidden sm:flex">
-          <a
-            href="#"
-            class="dark:text-foreground"
-          >
-            <IconDots />
-          </a>
-        </Button> -->
-      </div>
+      <WindowActions />
     </div>
   </header>
 </template>

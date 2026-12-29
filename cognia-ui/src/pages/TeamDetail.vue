@@ -17,7 +17,7 @@
     <template v-else-if="team">
       <!-- Team header: no gradient, team ID, created time, owner or invite button. -->
       <section class="flex flex-col gap-4 rounded-2xl border bg-card p-5 md:flex-row md:items-start md:p-6">
-        <img :src="team.logoUrl || '/logo.png'" :alt="team.name" class="size-20 rounded-2xl object-cover ring-1 ring-border md:size-24" />
+        <img :src="resourceUrl(team.logoUrl || '/logo.png')" :alt="team.name" class="size-20 rounded-2xl object-cover ring-1 ring-border md:size-24" />
         <div class="min-w-0 flex-1">
           <h1 class="text-2xl font-semibold tracking-tight md:text-3xl">{{ team.name }}</h1>
           <p class="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{{ team.description || '这个团队还没有介绍。' }}</p>
@@ -46,6 +46,7 @@
             </div>
           </div>
         </div>
+        <TeamJoinRequests v-if="!team.member && userStore.profile" :key="team.id + String(route.query.request)" :team="team" />
       </section>
 
       <div class="flex flex-wrap items-center gap-1 border-b">
@@ -139,6 +140,9 @@
         </div>
       </div>
 
+      <SkillLibrary v-else-if="activeTab === 'skills'" owner-type="TEAM" :owner-id="team.id" :owner-name="team.name"
+        :writable="['OWNER','MANAGER','EDITOR','MAINTAINER'].includes(team.viewerRole)" />
+
       <!-- 成员（只读） -->
       <div v-else-if="activeTab === 'people'" class="flex flex-col gap-4">
         <div>
@@ -182,7 +186,7 @@
               <div class="grid gap-2">
                 <Label>团队 Logo</Label>
                 <div class="flex items-center gap-3">
-                  <img :src="basicForm.logoUrl || '/logo.png'" alt="团队 Logo" class="size-14 rounded-xl object-cover ring-1 ring-border" />
+                  <img :src="resourceUrl(basicForm.logoUrl || '/logo.png')" alt="团队 Logo" class="size-14 rounded-xl object-cover ring-1 ring-border" />
                   <label class="inline-flex h-9 cursor-pointer items-center rounded-full border px-3 text-xs transition hover:bg-muted">
                     <IconUpload class="mr-1.5 size-3.5" />
                     上传
@@ -201,7 +205,7 @@
               <div class="flex items-center justify-between rounded-xl border p-3">
                 <div>
                   <p class="text-sm font-medium">开启加入团队申请</p>
-                  <p class="mt-0.5 text-xs text-muted-foreground">保存该开关；申请审核流程将在后续版本接入。</p>
+                  <p class="mt-0.5 text-xs text-muted-foreground">开启后，用户可以从团队主页申请加入，由所有者在成员管理中审核。</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <Checkbox id="team-join-requests" v-model="basicForm.joinRequestsEnabled" />
@@ -259,13 +263,14 @@
         </div>
 
         <div v-else-if="settingsSection === 'members'" class="flex flex-col gap-4">
+          <TeamJoinRequests :key="team.id + String(route.query.request)" :team="team" @joined="refreshMembers" />
           <section class="rounded-2xl border bg-card p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div><h2 class="text-sm font-semibold">成员管理</h2><p class="mt-1 text-xs text-muted-foreground">设置成员权限、移除成员或邀请新成员。</p></div>
               <Button variant="outline" size="sm" class="rounded-full" @click="openInviteDialog"><IconUserPlus class="mr-1.5 size-4" />邀请成员</Button>
             </div>
             <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3">
-              <div><p class="text-sm font-medium">新成员默认权限</p><p class="text-xs text-muted-foreground">接受邀请后自动获得此角色。</p></div>
+              <div><p class="text-sm font-medium">新成员默认权限</p><p class="text-xs text-muted-foreground">接受邀请或申请通过后自动获得此角色。</p></div>
               <div class="flex items-center gap-2">
                 <Select v-model="defaultRole">
                   <SelectTrigger class="h-9 w-32 text-xs">
@@ -400,11 +405,12 @@
 </template>
 
 <script setup lang="ts">
+import { resourceUrl } from '@/lib/api-base'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import {
-  IconArrowLeft, IconBook, IconFlame, IconHash, IconLink, IconPin,
+  IconArrowLeft, IconBolt, IconBook, IconFlame, IconHash, IconLink, IconPin,
   IconSearch, IconSettings, IconUpload, IconUserPlus, IconUsers,
 } from '@tabler/icons-vue'
 import { channelApi, profileApi, teamApi } from '@/api'
@@ -419,6 +425,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import TeamJoinRequests from '@/components/TeamJoinRequests.vue'
+import SkillLibrary from '@/components/SkillLibrary.vue'
 import Markdown from '@/components/Markdown.vue'
 import { useUserStore } from '@/stores/user'
 
@@ -470,6 +478,7 @@ const visibleTabs = computed(() => {
     { value: 'channels', label: '频道', icon: IconHash },
     { value: 'people', label: '成员', icon: IconUsers },
   ]
+  if (userStore.hasPermission('chat:use')) tabs.splice(2, 0, { value: 'skills', label: '技能', icon: IconBolt })
   if (team.value?.isOwner) tabs.push({ value: 'settings', label: '设置', icon: IconSettings })
   return tabs
 })
@@ -566,6 +575,7 @@ async function load(): Promise<void> {
     teamId.value = profile.id
     const detail = await teamApi.detail(teamId.value)
     applyTeam(detail)
+    showRequests()
     try {
       kbChannels.value = await channelApi.list('TEAM', detail.id)
     } catch {
@@ -787,5 +797,26 @@ async function confirmDelete(): Promise<void> {
 }
 
 onMounted(load)
+function showRequests() {
+  if (route.query.request && team.value?.isOwner) {
+    activeTab.value = 'settings'
+    settingsSection.value = 'members'
+  }
+}
+async function refreshMembers() {
+  const id = teamId.value
+  try {
+    const detail = await teamApi.detail(id)
+    if (teamId.value === id && team.value) {
+      team.value.members = detail.members
+      team.value.memberCount = detail.memberCount
+    }
+  } catch { toast.error('刷新成员列表失败，请重新加载') }
+}
+watch(() => route.query.request, request => {
+  if (!request || loading.value) return
+  if (team.value?.isOwner) showRequests()
+  else void load()
+})
 watch(identity, () => void load())
 </script>

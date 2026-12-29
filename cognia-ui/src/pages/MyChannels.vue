@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { IconBookmark, IconCompass, IconHash, IconLock, IconUsers } from '@tabler/icons-vue'
+import { IconBookmark, IconLock, IconUsers } from '@tabler/icons-vue'
 import { channelApi, discoverApi, profileApi } from '@/api'
 import { toast } from 'vue-sonner'
 import type { ChannelCard, DiscoverChannel } from '@/types/api'
@@ -66,17 +66,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-col gap-1">
-        <h1 class="flex items-center gap-2 text-xl font-semibold"><IconHash class="size-5 text-muted-foreground" />我的频道</h1>
-        <p class="text-sm text-muted-foreground">自己创建、团队共享以及订阅的频道。</p>
-      </div>
-      <Button variant="outline" size="sm" as-child>
-        <router-link to="/discover"><IconCompass class="mr-1 size-4" />发现广场</router-link>
-      </Button>
-    </div>
-
+  <div class="flex flex-col gap-4">
     <div v-if="loading" class="flex h-64 items-center justify-center rounded-xl border"><Spinner class="size-6" /></div>
     <template v-else>
       <section class="rounded-xl border bg-card">
