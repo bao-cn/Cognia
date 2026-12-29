@@ -867,7 +867,7 @@ Authorization: Bearer <accessToken>
 | `POST` | `/admin/models/configs` | `model:update` | 新增/更新模型配置（类型、可见性、工具、思考、推理强度、`extra_body`、`contextWindow` 最大上下文长度） |
 | `DELETE` | `/admin/models/configs/{id}` | `model:update` | 删除模型配置 |
 | `GET` | `/admin/models/available` | `model:read` | 管理端可选模型 |
-| `GET` | `/admin/rag/settings` | `rag:read` 或 `settings:read` | 读取 Chat/Embedding/Rerank、切片/召回、上下文压缩、对话标题生成与两层缓存参数 |
+| `GET` | `/admin/rag/settings` | `rag:read` 或 `settings:read` | 读取 Chat/Embedding/Visual Embedding/Rerank、切片/召回、上下文压缩、对话标题生成与两层缓存参数 |
 | `PUT` | `/admin/rag/settings` | `rag:update` 或 `settings:update` | 保存检索、上下文压缩、对话标题生成与缓存参数 |
 | `GET` | `/admin/rag/cache/stats` | `rag:read` 或 `settings:read` | 语义/检索缓存条目数、命中、请求与命中率 |
 | `DELETE` | `/admin/rag/cache/retrieval?documentId=` | `rag:update` 或 `settings:update` | 按文档 ID 精准失效检索缓存 |
@@ -1085,13 +1085,39 @@ curl -s -X PUT $BASE/roles/$ROLE_ID/permissions \
 
 ## 频道向量化
 
-- `GET /api/v1/channels/{channelId}/embedding`：频道管理者查看待处理片段与最近任务。
+管理端 `PUT /api/v1/admin/rag/settings` 支持 `visualEmbeddingEnabled`、`visualEmbeddingModelId` 和 `visualContextEnabled`。模型类型为 `VISUAL_EMBEDDING`。索引与原图回传分别开关，默认均关闭。[部署及隐私说明](document-ingestion.md#独立视觉向量索引)
+
+- `POST /api/v1/channels/{channelId}/embedding/visual` 由频道管理员补建当前模型缺失的视觉索引，返回本次入队文件数。任务阶段为 `VISUAL`。
+
+- `GET /api/v1/channels/{channelId}/embedding`：频道管理者查看待处理片段与最近任务。返回值包含 `visualEnabled`、`visualCount` 和处理记录的 `jobId`。
 - `POST /api/v1/channels/{channelId}/reembed`：将频道文档重新加入向量化队列。
 - `POST /api/v1/channels/{channelId}/embedding/jobs/{jobId}/retry`：重试失败的向量化任务。
+
+## 运营看板与排障明细
+
+下表中的接口均使用 `GET`，路径相对于 `/api/v1/admin/dashboard`。基础权限沿用看板的 `dashboard:read`、`user:read` 或 `settings:read`。分页接口支持 `keyword`、`page`（从 1 开始）与 `size`（最多 100）。搜索在服务端完成，覆盖榜单之外的记录。
+
+| 路径 | 内容 | 附加权限 |
+| --- | --- | --- |
+| 根路径 | 总览、近 14 个自然日趋势、模型请求和 Token 消耗前五名、队列与健康快照 | 无 |
+| `/trends` | `start` 和 `end` 均为 YYYY-MM-DD，含首尾，最多 366 天。没有事件的日期返回零 | 无 |
+| `/usage` | 按 `group=USER` 或 `MODEL` 分页汇总，可用 `order=TOKENS`、`REQUESTS` 或 `ERRORS` 排序 | 无 |
+| `/requests` | 按 `model`（使用榜单返回的 key）、`error`（错误类型）和 `filter` 分页。支持 ALL、SUCCESS、FAILED、TRUNCATED、EMPTY、REFUSED、SLOWEST | 无 |
+| `/stages/{traceId}` | 已留存链路的阶段名、状态、开始偏移及耗时，不返回提示词、对话正文和原始错误内容 | `trace:read` 或 `settings:read` |
+| `/ingestion` | 文档任务分页。可按 `status` 筛选，ACTIVE 表示等待及运行，UNRESOLVED 表示文档仍在且没有后续任务的死信。加 `embedding=true` 查询文本向量调用记录 | `ingestion:read` 或 `settings:read` |
+| `/tasks` | 计划任务自动执行的审计历史，支持按 `status` 筛选 | `audit:read` 或 `settings:read` |
+
+用量和请求明细统计留存的 QA 事件。输入与输出 Token 含估算值，仅供用量分析，查询向量估算另列。一次问答可包含多轮生成，也可能在调用模型前失败。模型行的错误数统计关联问答的失败次数。慢请求按成功问答耗时降序排列。
+
+[开发期迁移](database-migrations.md)为新事件增加可空的 `trace_id` 和 `error_code`。仅在能够识别时记录 HTTP 状态码或应用错误码。历史缺失字段不回填。链路详情受原有采集开关与保留期限限制。
 
 ## 文档处理与告警
 
 - `GET/PUT /api/v1/admin/ingestion/settings`：并发、队列、重试、HNSW、告警阈值、告警角色。
-- `GET /api/v1/admin/ingestion/metrics`：队列、失败率、延迟、Embedding 健康度、索引状态。
+- `GET /api/v1/admin/ingestion/metrics` 返回队列、失败率、延迟、Embedding 健康度及索引状态。
+  - `embeddingCalls`、`embeddingFailures`、`consecutiveFailures` 分别统计近 10 分钟的文本向量调用次数、失败次数和从最新调用开始连续失败的次数。一次成功会中断连续失败。
+  - 有调用时，`embeddingSuccessRate` 为成功百分比。成功率低于 90% 或连续失败达到 `healthFailureThreshold` 时，`embeddingHealthy` 为 false。无调用时这两个字段为空或省略，不触发健康度告警。
+  - `failureRate` 单独统计近 24 小时内以 DEAD 结束的任务占 DEAD 和 SUCCEEDED 任务总数的百分比。
+  - `queueDepth` 只统计等待任务。队列容量和积压告警按等待与运行任务之和计算。相同告警按收件人独立冷却 30 分钟，发送失败不会进入冷却。冷却记录保存在当前进程内。
 - `POST /api/v1/admin/ingestion/jobs/{id}/requeue`：死信重新入队。
 - 频道解析/向量化最终失败时，默认通知频道管理员邮箱；运维告警默认发送给 `alertRoleCode`（默认 `OPS`）角色下所有启用用户，留空或未创建角色时需配置明确收件人。

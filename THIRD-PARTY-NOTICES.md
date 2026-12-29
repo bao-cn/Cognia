@@ -71,6 +71,7 @@ Cognia 以 MIT License 发布。Copyright (c) 2026 Cognia contributors.
 | Vue I18n | 11.4.x | MIT License | https://vue-i18n.intlify.dev/ |
 | Vite | 8.3.x | MIT License | https://vite.dev/ |
 | TypeScript | 5.9.x | Apache License 2.0 | https://www.typescriptlang.org/ |
+| @modelcontextprotocol/sdk | 1.32.3 | MIT License | https://github.com/modelcontextprotocol/typescript-sdk |
 | Electron | 45.0.0 | MIT License | https://www.electronjs.org/ |
 | electron-builder | 26.18.x | MIT License | https://www.electron.build/ |
 | vue-tsc | 2.2.x | MIT License | https://github.com/vuejs/language-tools |
@@ -99,6 +100,7 @@ Cognia 以 MIT License 发布。Copyright (c) 2026 Cognia contributors.
 | dnd-kit-vue | 0.0.2 | MIT License | https://github.com/unovue/dnd-kit-vue |
 | @inspira-ui/plugins | 0.0.2 | MIT License | https://github.com/unovue/inspira-ui |
 | tokenlens | 1.3.x | MIT License | https://github.com/ryoppippi/tokenlens |
+| shadcn-vue | new-york-v4 | MIT License · Copyright (c) 2023 unovue | https://github.com/unovue/shadcn-vue |
 | cn | 0.5.x | MIT License | https://github.com/unovue/cn |
 | tw-animate-css | 1.4.x | MIT License | https://github.com/Wombosvideo/tw-animate-css |
 | ogl | 1.0.11 | The Unlicense | https://github.com/oframe/ogl |
@@ -178,6 +180,43 @@ The fonts are licensed under the SIL Open Font License, Version 1.1. The full li
 ### The Unlicense
 
 This is free and unencumbered software released into the public domain. Anyone is free to copy, modify, publish, use, compile, sell, or distribute this software, either in source code form or as a compiled binary, for any purpose, commercial or non-commercial. In jurisdictions that recognize copyright laws, the author or authors dedicate any and all copyright interest in the software to the public domain. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+## 桌面端随附的 LibreOffice
+
+Cognia 桌面发行包包含 The Document Foundation 发布的 LibreOffice 26.8.3，使用其 UNO 接口处理办公文档。原版程序、Python 运行时和相关许可声明位于应用资源目录的 `office-runtime` 下。LibreOffice 采用 [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/)，其他随附组件的许可见发行包中的 LICENSE、NOTICE 和相关声明。可从 [LibreOffice 源码发布页](https://download.documentfoundation.org/libreoffice/src/26.8.3/) 获取相应版本的源代码，另见[项目许可说明](https://www.libreoffice.org/about-us/licenses/)。
+
+## 插件标识与 MCP
+
+插件标识用于识别所连接的服务。各名称和标识归各自权利人所有。
+
+- [draw.io](https://www.drawio.com/img/logo.svg)、[GitHub Invertocat](https://brand.github.com/foundations/logo)、[Notion](https://www.notion.com/front-static/shared/logos/block-sticker-v3.svg)、[Linear](https://linear.app/brand)。
+- [飞书开放平台](https://lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/doc/frontend/favicon-logo.svg)、[钉钉](https://gw.alicdn.com/imgextra/i3/O1CN014ZbI6ZTEhdC0ttN2_!!6000000003783-2-tps-444-444.png)。
+- [Jira](https://www.npmjs.com/package/@atlaskit/logo) 使用 @atlaskit/logo 23.4.1 的 JiraIcon，独立 SVG 添加 XML 命名空间。Copyright 2019 Atlassian Pty Ltd，采用 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)。
+- [Google Drive](https://developers.google.com/workspace/drive/api/guides/branding)、[Microsoft OneDrive](https://res.cdn.office.net/files/fabric-cdn-prod_20230815.002/assets/brand-icons/product/svg/onedrive_48x1.svg)、[PlantUML](https://cdn-0.plantuml.com/logo3.png)、[Mermaid](https://mermaid.js.org/favicon.svg)。
+
+### MCP TypeScript SDK
+
+MIT License
+
+Copyright (c) 2024 Anthropic, PBC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## 六、说明
 

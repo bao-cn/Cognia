@@ -113,7 +113,7 @@ pnpm install
 pnpm dev
 ```
 
-The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhost:8080`. The backend applies Flyway migrations from `src/main/resources/db/migration` on startup, so no manual migration is required.
+The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhost:8080`. The backend applies Flyway migrations from `src/main/resources/db/releases` on startup, so no manual migration is required. Keep pending, repeatable changes in `R__development.sql`. Only major and minor releases with schema changes get a new numbered script. See [database migrations](docs/database-migrations.md).
 
 ## Features
 
@@ -122,7 +122,7 @@ The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhos
 - Personal and team channels with public/private visibility, roles, subscriptions and notifications.
 - Multi-level folders, channel archive, pinning, URL-addressable folder paths and a grid/list file manager.
 - `README.md` is rendered as channel documentation; `AGENT.md` is injected into the channel's assistant context. Neither is vectorized, and `assets/` images are resolved automatically.
-- PDF, DOCX, XLSX, PPTX, Markdown, TXT, HTML, CSV and JSON ingestion; image-only PDFs can use OCR.
+- PDF, DOCX, XLSX, PPTX, Markdown, TXT, HTML, CSV and JSON ingestion; page-level OCR, optional image captions, structure-aware chunking and hybrid text/image vector retrieval. See [ingestion notes (Chinese)](docs/document-ingestion.md).
 - Recycle-bin-first deletion with restore and permanent-delete flows. Account deletion and team dissolution are handled by background cleanup jobs.
 
 ### Retrieval and chat
@@ -148,6 +148,14 @@ The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhos
 - Dashboard for queue depth, failures, embedding health, retrieval latency, token usage and cache hit rate.
 - SMTP configuration, editable mail templates and test delivery; channel and issue notifications fan out to email and in-app inbox.
 - TOTP two-factor authentication, OAuth/OIDC providers, registration controls, Turnstile and granular role permissions.
+
+### Memory
+
+Opt in under **Settings → Memory**. Switching memory off retains saved notes and stops recall and automatic writes. Temporary chats skip both. When enabled, the server includes relevant notes in requests to the selected model.
+
+- Personal preferences apply across the account. Project conventions stay in their workspace and task progress follows its conversation. Deleting a workspace clears its workspace-specific notes.
+- Manage your own notes in Settings or desktop workspace settings. Automatic notes are maintained by the system.
+- Research mode offers `memory_search`, `memory_append` and `memory_edit`. Administrators can configure the tools and prompts in Console. Agents cannot change manual notes.
 
 ## Architecture
 
@@ -219,7 +227,7 @@ src/main/java/bao/gabriel/cognia/
   rag/        models, retrieval, chat, tools, cache, feedback, ingestion queue
   security/   JWT, sessions, permissions, Turnstile
   common/     API envelope, exceptions, crypto, document parsing, OCR, chunking
-src/main/resources/db/migration    Flyway database migrations
+src/main/resources/db/releases    Flyway database migrations
 cognia-ui/                         Vue 3 app and desktop packaging
 cognia-web/                        Next.js marketing site (static export)
 docs/                              API reference and screenshots

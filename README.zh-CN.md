@@ -113,7 +113,7 @@ pnpm install
 pnpm dev
 ```
 
-应用地址为 <http://localhost:5173>，Vite 会把 `/api` 代理到 `http://localhost:8080`。后端启动时会自动执行 `src/main/resources/db/migration` 中的 Flyway 迁移，无需手动建表。
+应用地址为 <http://localhost:5173>，Vite 会把 `/api` 代理到 `http://localhost:8080`。后端启动时会自动执行 `src/main/resources/db/releases` 中的 Flyway 迁移，无需手动建表。开发期的增量改动与正式发布的编号规则见[数据库版本管理](docs/database-migrations.md)。
 
 ## 功能
 
@@ -122,7 +122,7 @@ pnpm dev
 - 个人频道与团队频道，支持公开/私密、成员角色、订阅与通知。
 - 多级文件夹、频道归档、置顶、可寻址的文件夹 URL，以及网格/列表文件管理器。
 - `README.md` 作为频道说明渲染，`AGENT.md` 注入频道助手上下文；二者不参与向量化，`assets/` 图片按相对路径解析。
-- 支持 PDF、DOCX、XLSX、PPTX、Markdown、TXT、HTML、CSV、JSON；图片型 PDF 可选 OCR。
+- 支持 PDF、DOCX、XLSX、PPTX、Markdown、TXT、HTML、CSV、JSON；支持逐页 OCR、图片描述、结构优先分片和可选的图文双路向量检索，详见[文档解析与检索](docs/document-ingestion.md)。
 - 删除默认进入回收站，支持恢复与永久删除；注销用户、解散团队后的文件由后台任务清理。
 
 ### 检索与对话
@@ -148,6 +148,14 @@ pnpm dev
 - 看板展示队列深度、失败率、Embedding 健康度、检索延迟、Token 消耗与缓存命中率。
 - SMTP 配置、可编辑邮件模板与测试发信；频道与工单通知同时发送到邮箱和站内信。
 - TOTP 两步验证、OAuth/OIDC、注册控制、Turnstile 与细粒度角色权限。
+
+### 记忆
+
+在「设置 → 记忆」中开启。默认关闭，关闭后保留已存内容并暂停引用和自动写入。临时对话不读写记忆。启用后，服务端会把相关记忆加入发给所选模型的上下文。
+
+- 个人偏好适用于同一账号的所有工作空间。项目约定仅在指定工作空间内共用，任务进度跟随对话。删除工作空间会清除该空间专属的记忆。
+- 在「管理我添加的记忆」中添加、编辑或删除手动记忆，也可以从桌面端的工作空间设置进入。自动记忆由系统维护。
+- 研究模式提供 `memory_search`、`memory_append` 和 `memory_edit`。管理员可以在 Console 调整工具开关和记忆提示词。Agent 无权修改手动记忆。
 
 ## 架构
 
@@ -218,7 +226,7 @@ src/main/java/bao/gabriel/cognia/
   rag/       模型、检索、对话、工具、缓存、反馈、文档处理队列
   security/  JWT、会话、权限、Turnstile
   common/    响应封装、异常、加密、文档解析、OCR、切片
-src/main/resources/db/migration    Flyway 数据库迁移
+src/main/resources/db/releases    Flyway 数据库迁移
 cognia-ui/                         Vue 3 应用与桌面端打包
 cognia-web/                        Next.js 产品宣传页（静态导出）
 docs/                              API 参考与截图
