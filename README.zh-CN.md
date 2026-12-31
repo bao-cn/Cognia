@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./cognia-docs/accets/banner.png" alt="Cognia — 自托管 RAG 知识库" />
+  <img src="./accets/banner.png" alt="Cognia — 自托管 RAG 知识库" />
 
   <h1>Cognia</h1>
 
@@ -193,6 +193,9 @@ flowchart LR
 
 | 文档 | 内容 |
 | --- | --- |
+| [`cognia-mobile`](cognia-mobile/README.md) | Android 和 iOS 手机扫码配对、下发和跟踪电脑任务 |
+| [`docs/beta-release.md`](docs/beta-release.md) | 手动构建各平台安装包并发布 Beta 0.1.0 |
+| [`docs/MCP.md`](docs/MCP.md) | 通过 OAuth 连接 MCP Server，管理订阅、频道和文件上传 |
 | [`docs/API.md`](docs/API.md) | REST API 参考与请求示例 |
 | [`cognia-web/README.md`](cognia-web/README.md) | 宣传页开发、SEO 与部署 |
 | [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) | 第三方组件与许可证 |

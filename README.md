@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="./cognia-docs/accets/banner.png" alt="Cognia — self-hosted RAG knowledge base" />
+  <img src="./accets/banner.png" alt="Cognia — self-hosted RAG knowledge base" />
 
   <h1>Cognia</h1>
 
@@ -193,6 +193,9 @@ The backend is split into `system`, `rag`, `security` and `common` packages. The
 
 | Document | Contents |
 | --- | --- |
+| [`cognia-mobile`](cognia-mobile/README.md) | Flutter companion for Android and iOS, QR pairing and task control (Chinese) |
+| [`docs/beta-release.md`](docs/beta-release.md) | Manual multi-platform builds and GitHub pre-release (Chinese) |
+| [`docs/MCP.md`](docs/MCP.md) | Connect an OAuth client to the MCP server for channels, subscriptions and file uploads (Chinese) |
 | [`docs/API.md`](docs/API.md) | REST API reference and payload examples (Chinese) |
 | [`docs/BOTS.md`](docs/BOTS.md) | Feishu, DingTalk and QQ group bot setup, callbacks and security modes (Chinese) |
 | [`cognia-web/README.md`](cognia-web/README.md) | Marketing site development, SEO and deployment |
