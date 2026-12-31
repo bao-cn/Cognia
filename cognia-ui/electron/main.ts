@@ -18,6 +18,7 @@ import { pluginTask } from './mcp-task'
 import type { PluginAction } from '../src/lib/plugin-catalog'
 import { desktopSession, secureStorageAvailable } from './desktop-session'
 import { rendererTrust } from './renderer-trust'
+import { MobileLink, mobileAddresses, type MobileResponse } from './mobile-link'
 import defaults from '../../src/main/resources/prompts/agent.json' with { type: 'json' }
 import { officeRuntime } from './office'
 import { prepareCommand } from './command'
@@ -89,6 +90,7 @@ function registry(account:string) {
 }
 
 function stopAll() {
+  disconnectMobile()
   for (const controller of configuring.values()) controller.abort()
   configuring.clear()
   for (const store of registries.values()) store.dispose()
@@ -111,6 +113,57 @@ function sender(event: IpcMainInvokeEvent) {
 }
 
 const login = desktopSession(api)
+let mobile: MobileLink | undefined
+let mobileGeneration = 0
+const replies = new Map<string, (value: MobileResponse) => void>()
+function disconnectMobile() {
+  mobileGeneration++
+  mobile?.close()
+  mobile = undefined
+}
+ipcMain.handle('mobile:addresses', event => {
+  sender(event)
+  return mobileAddresses(api)
+})
+ipcMain.handle('mobile:open', async (event, address: string, account: string, workspaceId: string, token: string) => {
+  const win = sender(event)
+  if (mobile || !mobileAddresses(api).some(item => item.address === address)) throw new Error('请选择可用的局域网地址')
+  const generation = ++mobileGeneration
+  const policy = await desktopPolicy(token)
+  if (policy.account !== account) throw new Error('登录账户已变更')
+  const { entries } = await workspace(account, api.href, 'get')
+  if (!entries.some(e => e.id === workspaceId && !e.archived)) throw new Error('工作空间不可用')
+  if (generation !== mobileGeneration || sender(event) !== win) return
+  const link = new MobileLink((state, message) => new Promise((resolve, reject) => {
+    const key = randomUUID()
+    const timeout = setTimeout(() => { replies.delete(key); reject(new Error('客户端未响应')) }, 12000)
+    replies.set(key, answer => { clearTimeout(timeout); replies.delete(key); resolve(answer) })
+    win.webContents.send('mobile:request', key, state.id, message)
+  }), state => {
+    if (mobile !== link) return
+    if (!state) {
+      mobile = undefined
+      for (const reply of replies.values()) reply({ error: '配对已结束' })
+    }
+    if (!win.isDestroyed()) win.webContents.send('mobile:status', state)
+  }, api, (url, options) => net.fetch(String(url), options))
+  mobile = link
+  try { await link.open(address, account, workspaceId, token) }
+  catch (error) { link.close(); throw error }
+  if (mobile !== link) link.close()
+})
+ipcMain.handle('mobile:approve', (event, id: string) => {
+  sender(event)
+  mobile?.approve(id)
+})
+ipcMain.handle('mobile:close', event => {
+  sender(event)
+  disconnectMobile()
+})
+ipcMain.handle('mobile:reply', (event, key: string, result: MobileResponse) => {
+  sender(event)
+  replies.get(key)?.(result)
+})
 ipcMain.handle('session:enroll', (event, access: string, refresh: string) => {
   sender(event)
   return login.enroll(access, refresh)
@@ -263,8 +316,9 @@ ipcMain.handle('agent:outputs', async (event, account: string, conversation: str
   if (typeof conversation !== 'string' || !Array.isArray(times) || times.length > 100) throw new Error('对话记录无效')
   const { entries } = await workspace(account, api.href, 'get')
   const dir = directory(account, api.href)
+  // A damaged index for one turn must not hide the rest of the conversation.
   return Object.fromEntries(await Promise.all(times.map(async started =>
-    [started, await restoreOutputs(dir, { conversation, started }, entries, account)])))
+    [started, await restoreOutputs(dir, { conversation, started }, entries, account).catch(() => null)])))
 })
 ipcMain.handle('agent:image', (event, id: string, account: string) => {
   sender(event)
@@ -468,7 +522,9 @@ ipcMain.handle('agent:tool', async (event, id: string, name: NativeName, args: A
     throw new Error('命令过长或参数含有方向控制符')
   const reason = approvalReason(mode, name, scoped.external, command?.elevated)
   if (reason) {
-    const approved = await requestApproval(win, current, { name, reason, details, paths: scoped.paths, elevated: command?.elevated })
+    const approved = await requestApproval(win, current, {
+      name, reason, details, paths: scoped.paths, elevated: command?.elevated, external: scoped.external,
+    })
     if (signal.aborted) return '已停止生成'
     if (!approved) return '用户拒绝了本次操作'
     await checkPolicy()

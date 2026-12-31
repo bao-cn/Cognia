@@ -24,6 +24,7 @@
       <SettingRow :label="$t('settings.account.2fa')" :description="userStore.profile?.twoFactorEnabled ? '已启用额外的登录验证' : '登录时增加一道验证，保护账号安全。'">
         <Button variant="outline" size="sm" @click="handleTwoFactor">{{ userStore.profile?.twoFactorEnabled ? '管理' : '开启' }}</Button>
       </SettingRow>
+      <SettingRow link label="MCP 客户端授权" description="查看服务器地址，管理外部应用的访问权限。" @click="grantsOpen = true" />
       <SettingRow link label="登录设备管理" description="查看最近活动，退出其他设备上的登录。" @click="devicesOpen = true" />
       <SettingRow link danger label="注销账户" description="永久删除此账户，请谨慎操作。" @click="openSecurity('delete')" />
     </section>
@@ -34,6 +35,8 @@
     </section>
     <section v-if="supportsAgent" class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">Agent</h3>
+      <SettingRow v-if="mobile && userStore.hasPermission('chat:use')" link label="手机控制"
+        :description="mobile.current?.phase === 'active' ? '手机已连接，点击管理授权。' : '扫码连接电脑，在手机上下发和跟踪任务。'" @click="mobile.open = true" />
       <SettingRow label="默认权限" description="应用于此设备上的新对话，可在研究模式中单独调整。">
         <AgentPermissionMenu defaults />
       </SettingRow>
@@ -199,6 +202,7 @@
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <McpGrants v-model:open="grantsOpen" />
     <LoginDevices v-model:open="devicesOpen" />
     <AccountSecurityDialog v-model:open="securityOpen" :mode="securityMode" @updated="onProfileUpdated" />
   </div>
@@ -237,6 +241,7 @@ import PreferenceMenu from '@/components/PreferenceMenu.vue'
 import {
   IconLogout, IconArrowsShuffle, IconCheck, IconUpload,
 } from "@tabler/icons-vue"
+import McpGrants from '@/components/McpGrants.vue'
 import LoginDevices from '@/components/LoginDevices.vue'
 import AccountSecurityDialog from '@/components/AccountSecurityDialog.vue'
 import { useConfigStore, THEMES, type LocaleType } from '@/stores/config'
@@ -246,6 +251,7 @@ import { useUserStore } from '@/stores/user'
 import { useSiteStore } from '@/stores/site'
 import { AVATAR_OPTIONS, avatarPath, avatarThumbnailFromUrl, avatarThumbPath } from '@/lib/avatars'
 import { userApi } from '@/api'
+import { useMobile, mobileBridge } from '@/stores/mobile'
 import { approvalAlerts, completionAlerts, supportsAgent } from '@/api/desktop-agent'
 import MemorySettings from '@/components/MemorySettings.vue'
 import AgentPermissionMenu from '@/components/AgentPermissionMenu.vue'
@@ -254,6 +260,7 @@ import { oauthApi, type UserOAuthAccount } from '@/api/oauth'
 
 const router = useRouter()
 const userStore = useUserStore()
+const mobile = mobileBridge ? useMobile() : undefined
 const siteStore = useSiteStore()
 const configStore = useConfigStore()
 
@@ -378,6 +385,7 @@ async function saveNickname(): Promise<void> {
 
 const securityOpen = ref(false)
 const devicesOpen = ref(false)
+const grantsOpen = ref(false)
 const securityMode = ref<'password' | 'twofa' | 'email' | 'delete' | 'models'>('password')
 const oauthAccounts = ref<UserOAuthAccount[]>([])
 const oauthLoading = ref(false)

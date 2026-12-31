@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { imageInstructions, react, type AgentHooks, type AgentNotice, type Definition } from './agent'
 import type { ApprovalMode, ApprovalRequest } from './policy'
 import type { WorkspaceAction } from './workspace'
+import type { LinkInfo, MobileRequest, MobileResponse } from './mobile-link'
 
 let accessToken: string | null = null
 
@@ -67,6 +68,28 @@ if (process.isMainFrame) {
   })
   contextBridge.exposeInMainWorld('electronAPI', {
     isElectron: true,
+    mobile: {
+      addresses: () => ipcRenderer.invoke('mobile:addresses'),
+      open: (address: string, account: string, workspace: string) =>
+        ipcRenderer.invoke('mobile:open', address, account, workspace, accessToken),
+      close: () => ipcRenderer.invoke('mobile:close'),
+      approve: (id: string) => ipcRenderer.invoke('mobile:approve', id),
+      listen(status: (state?: LinkInfo) => void, request: (id: string, msg: MobileRequest) => Promise<MobileResponse>) {
+        const update = (_: Electron.IpcRendererEvent, state?: LinkInfo) => status(state)
+        const handle = async (_: Electron.IpcRendererEvent, key: string, id: string, msg: MobileRequest) => {
+          let answer: MobileResponse
+          try { answer = await request(id, msg) }
+          catch { answer = { error: '电脑未能处理请求，请查看桌面端' } }
+          await ipcRenderer.invoke('mobile:reply', key, answer)
+        }
+        ipcRenderer.on('mobile:status', update)
+        ipcRenderer.on('mobile:request', handle)
+        return () => {
+          ipcRenderer.off('mobile:status', update)
+          ipcRenderer.off('mobile:request', handle)
+        }
+      },
+    },
     session: {
       enroll: (access: string, refresh: string) => ipcRenderer.invoke('session:enroll', access, refresh),
       restore: () => ipcRenderer.invoke('session:restore'),

@@ -7,6 +7,7 @@
         </router-view>
     <Toaster />
     <GlobalSearch />
+    <MobilePairing v-if="mobileBridge" />
     <TraceDrawer />
     <ImagePreviewDialog />
 
@@ -90,6 +91,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Toaster } from '@/components/ui/sonner'
+import MobilePairing from '@/components/MobilePairing.vue'
+import { mobileBridge } from '@/stores/mobile'
 import GlobalSearch from '@/components/GlobalSearch.vue'
 import ImagePreviewDialog from '@/components/ImagePreviewDialog.vue'
 import TraceDrawer from '@/components/TraceDrawer.vue'
