@@ -117,7 +117,7 @@ export default defineConfig(({ command, mode }) => {
       proxy: {
         // The browser calls /api/v1/... on the Vite origin and Vite forwards it
         // to Spring Boot, so no CORS handling is needed during development.
-        '/api': {
+        '^/(api/|mcp(?:[?]|$)|[.]well-known/oauth-)': {
           target: process.env.VITE_PROXY_TARGET || 'http://localhost:8080',
           changeOrigin: true,
         },

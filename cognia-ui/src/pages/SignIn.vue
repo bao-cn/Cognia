@@ -6,9 +6,11 @@ import { toast } from "vue-sonner"
 import { cn } from "cn"
 import { desktopSession } from '@/utils/token'
 import { authApi } from '@/api'
+import { ApiError } from '@/api/http'
 import type { LoginOptions } from '@/types/api'
 import { useUserStore } from "@/stores/user"
 import { oauthIcon } from '@/lib/oauth-icons'
+import { rememberConsent } from '@/api/mcp'
 import { oauthApi, type PublicOAuthProvider } from '@/api/oauth'
 import { useSiteStore } from "@/stores/site"
 import TurnstileWidget from '@/components/TurnstileWidget.vue'
@@ -50,6 +52,7 @@ const form = reactive({
 })
 
 const errors = reactive<{ account?: string; password?: string; twoFactorCode?: string; emailCode?: string }>({})
+const serviceError = ref('')
 const loginStep = ref<1 | 2>(1)
 const loginMode = ref<'password' | 'twofa' | 'email'>('password')
 const loginOptions = ref<LoginOptions | null>(null)
@@ -74,6 +77,7 @@ async function startOAuth(provider: PublicOAuthProvider): Promise<void> {
   try {
     const redirectUri = `${window.location.origin}/oauth/callback?provider=${provider.code}`
     const url = await oauthApi.authorizeUrl(provider.code, redirectUri)
+    rememberConsent(route.query.redirect)
     window.location.href = url
   } catch (error) {
     toast.error(error instanceof Error ? error.message : '无法启动第三方登录')
@@ -95,6 +99,8 @@ const canSubmit = computed(() => {
 })
 
 async function nextFromAccount(): Promise<void> {
+  if (checkingAccount.value) return
+  serviceError.value = ''
   errors.account = undefined
   if (!form.account.trim()) {
     errors.account = '请输入用户名或邮箱'
@@ -113,7 +119,13 @@ async function nextFromAccount(): Promise<void> {
     form.password = ''
     loginStep.value = 2
   } catch (error) {
-    errors.account = error instanceof Error ? error.message : '无法检查账户登录方式'
+    if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+      serviceError.value = error.status
+        ? `登录服务暂时不可用（HTTP ${error.status}），请稍后重试。`
+        : error.message
+    } else {
+      errors.account = error instanceof Error ? error.message : '无法检查账户登录方式'
+    }
   } finally {
     checkingAccount.value = false
   }
@@ -309,13 +321,14 @@ async function handleSubmit(): Promise<void> {
                 required
               />
               <FieldError :errors="[errors.account]" />
+              <p v-if="serviceError" role="alert" class="text-sm text-destructive">{{ serviceError }}</p>
               <Button type="button" class="w-full" :disabled="checkingAccount" @click="nextFromAccount">
                 <Spinner v-if="checkingAccount" class="mr-2" />
-                {{ checkingAccount ? '检查中...' : '下一步' }}
+                {{ checkingAccount ? '检查中...' : serviceError ? '重试' : '下一步' }}
               </Button>
               <FieldDescription v-if="siteStore.registrationEnabled" class="text-center">
                 没有账户?
-                <router-link to="/sign/sign-up" class="ml-1 underline-offset-4 hover:underline">
+                <router-link to="/sign/sign-up" @click="rememberConsent(route.query.redirect)" class="ml-1 underline-offset-4 hover:underline">
                   注册
                 </router-link>
               </FieldDescription>

@@ -78,6 +78,8 @@ const data = {
           title: "插件授权",
           url: "/console/system/plugin-oauth",
         },
+        ...(user.hasPermission('settings:read')
+          ? [{ title: 'OAuth 应用管理', url: '/console/system/oauth-apps' }] : []),
         {
           title: "模型配置",
           url: "/console/system/model",

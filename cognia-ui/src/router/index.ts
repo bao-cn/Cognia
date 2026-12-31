@@ -160,6 +160,12 @@ const routes: Array<RouteRecordRaw> = [
     ],
   },
   {
+    name: 'McpConsent',
+    path: '/oauth/consent',
+    component: () => import('@/pages/McpConsent.vue'),
+    meta: { title: '授权 MCP 客户端', standalone: true },
+  },
+  {
     name: 'OAuthCallback',
     path: '/oauth/callback',
     component: () => import('@/pages/OAuthCallback.vue'),
@@ -296,6 +302,12 @@ const routes: Array<RouteRecordRaw> = [
           title: '系统设置',
           permissions: ['settings:read'],
         },
+      },
+      {
+        name: 'ConsoleOAuthApps',
+        path: 'system/oauth-apps',
+        component: () => import('@/pages/console/OAuthApps.vue'),
+        meta: { title: 'OAuth 应用管理', permissions: ['settings:read'] },
       },
       {
         name: 'ConsolePluginOAuth',

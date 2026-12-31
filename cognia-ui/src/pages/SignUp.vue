@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { afterLogin } from '@/api/mcp'
 import type { HTMLAttributes } from "vue"
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue"
 import { useRouter } from "vue-router"
@@ -243,7 +244,7 @@ async function ensureUsernameAvailable(): Promise<boolean> {
 async function afterRegistration(): Promise<void> {
   if (!siteStore.twoFactorEnabled) {
     toast.success('注册成功，正在为您登录...')
-    await router.replace('/chat')
+    await router.replace(afterLogin())
     return
   }
   step.value = 4
@@ -251,7 +252,7 @@ async function afterRegistration(): Promise<void> {
     twoFactorSetup.value = await userApi.setupTwoFactor()
   } catch (error) {
     toast.warning(error instanceof Error ? error.message : '两步验证初始化失败，可稍后在设置中开启')
-    await router.replace('/chat')
+    await router.replace(afterLogin())
   }
 }
 
@@ -265,7 +266,7 @@ async function enableRegistrationTwoFactor(): Promise<void> {
     const profile = await userApi.enableTwoFactor(twoFactorCode.value)
     userStore.setProfile(profile)
     toast.success('两步验证已开启')
-    await router.replace('/chat')
+    await router.replace(afterLogin())
   } catch (error) {
     toast.error(error instanceof Error ? error.message : '开启失败，请检查验证码')
   } finally {
@@ -275,7 +276,7 @@ async function enableRegistrationTwoFactor(): Promise<void> {
 
 async function skipRegistrationTwoFactor(): Promise<void> {
   toast.success('注册成功，正在为您登录...')
-  await router.replace('/chat')
+  await router.replace(afterLogin())
 }
 
 async function finishRegistration(): Promise<void> {

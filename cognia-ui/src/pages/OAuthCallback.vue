@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { afterLogin } from '@/api/mcp'
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { toast } from 'vue-sonner'
@@ -27,7 +28,7 @@ const linking = ref(false)
 async function finishLogin(login: LoginResult, message: string) {
   await userStore.finishLogin(login)
   toast.success(message)
-  void router.replace('/chat')
+  void router.replace(afterLogin())
 }
 
 onMounted(async () => {
