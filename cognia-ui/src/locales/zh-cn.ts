@@ -5,7 +5,7 @@ export default {
   'settings.account.apple': 'Apple ID',
   'settings.account.google': 'Google ID',
   'settings.account.password': '密码管理',
-  'settings.account.2fa': '（两步验证）2FA',
+  'settings.account.2fa': '两步验证（2FA）',
   'settings.account.oauth2': 'OAuth2',
 
   'settings.teams.title': '团队设置',
