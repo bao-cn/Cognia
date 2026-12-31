@@ -35,7 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
         String token = WebUtils.bearerToken(request);
-        if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+        if (token != null && !token.startsWith("cog_mcp_") && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 LoginUser loginUser = tokenService.authenticate(token, WebUtils.getClientIp(request), WebUtils.getUserAgent(request));
                 UsernamePasswordAuthenticationToken authentication =

@@ -18,7 +18,7 @@ public final class ReservedNames {
             "avatar", "avatars", "static", "assets", "public", "system", "help",
             "docs", "doc", "new", "search", "profile", "profiles", "mail",
             "s3", "minio", "root", "www", "support", "status", "account",
-            "accounts", "security", "verify", "oauth", "callback", "webhook",
+            "accounts", "security", "verify", "oauth", "mcp", "callback", "webhook",
             "readme", "agent", "recycle", "trash", "dashboard", "home", "index"
     );
 

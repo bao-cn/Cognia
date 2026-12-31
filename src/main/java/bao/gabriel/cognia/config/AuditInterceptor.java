@@ -30,11 +30,11 @@ import java.util.regex.Pattern;
 public class AuditInterceptor implements HandlerInterceptor {
 
     private static final Pattern SECRET_FIELD = Pattern.compile(
-            "(\"(?:password|oldPassword|newPassword|secretKey|token|accessToken|refreshToken|secret|authorization|turnstileToken)\"\\s*:\\s*)\"[^\"]*\"",
+            "(\"(?:password|oldPassword|newPassword|secretKey|clientSecret|client_secret|token|accessToken|refreshToken|secret|authorization|turnstileToken)\"\\s*:\\s*)\"[^\"]*\"",
             Pattern.CASE_INSENSITIVE);
     private static final String ATTR_START = AuditInterceptor.class.getName() + ".start";
     private static final String[] SKIP_PREFIXES = {
-            "/api/v1/auth", "/api/v1/notifications", "/api/v1/settings/public", "/api/v1/legal/documents"
+            "/api/v1/auth", "/api/v1/mobile/", "/api/v1/oauth2/", "/api/v1/notifications", "/api/v1/settings/public", "/api/v1/legal/documents"
     };
 
     private final AuditService auditService;

@@ -1,4 +1,5 @@
 server:
+  address: ${SERVER_ADDRESS:0.0.0.0}
   port: ${SERVER_PORT:8080}
   compression:
     enabled: true
@@ -91,11 +92,13 @@ app:
   # development: local / intranet-penetration callback; production: public API host.
   environment: ${APP_ENV:development}
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+  mcp:
+    ui-origin: ${MCP_UI_ORIGIN:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
     allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
     allowed-headers: "*"
-    exposed-headers: Authorization,Content-Disposition
+    exposed-headers: Authorization,Content-Disposition,WWW-Authenticate
     allow-credentials: true
     max-age: 3600
   verification-code:

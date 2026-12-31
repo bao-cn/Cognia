@@ -54,6 +54,14 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // The MCP resource validates its own audience-bound credentials.
+                        .requestMatchers(HttpMethod.GET, "/mcp", "/.well-known/oauth-protected-resource",
+                                "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-authorization-server",
+                                "/api/v1/oauth2/authorize").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/mcp", "/api/v1/oauth2/register",
+                                "/api/v1/oauth2/token", "/api/v1/oauth2/revoke").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/mobile/call", "/api/v1/mobile/poll",
+                                "/api/v1/mobile/reply", "/api/v1/mobile/close").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/register/code",
