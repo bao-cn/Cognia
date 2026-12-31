@@ -1,16 +1,16 @@
 {
   "name": "cognia-ui",
   "type": "module",
-  "version": "1.0.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "scripts": {
     "dev": "vite",
     "dev:desktop": "vite --mode desktop",
     "build": "vue-tsc -b && vite build",
     "office:prepare": "node scripts/office-runtime.cjs",
-    "build:desktop": "vue-tsc -b && vite build --mode desktop",
-    "dist:desktop": "pnpm build:desktop && electron-builder",
-    "dist:desktop:dir": "pnpm build:desktop && electron-builder --dir",
+    "build:desktop": "node scripts/build-desktop.cjs --build-only",
+    "dist:desktop": "node scripts/build-desktop.cjs",
+    "dist:desktop:dir": "node scripts/build-desktop.cjs --dir",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -104,7 +104,7 @@
     "npmRebuild": false,
     "mac": {
       "category": "public.app-category.productivity",
-      "icon": "build/icon.png",
+      "icon": "public/logo.png",
       "target": [
         "dmg",
         "zip"
@@ -112,7 +112,7 @@
       "identity": null
     },
     "win": {
-      "icon": "build/icon.png",
+      "icon": "public/logo.png",
       "target": [
         "nsis"
       ]
@@ -124,7 +124,7 @@
       "createDesktopShortcut": true
     },
     "linux": {
-      "icon": "build/icon.png",
+      "icon": "public/logo.png",
       "category": "Office",
       "maintainer": "Cognia",
       "vendor": "Cognia",

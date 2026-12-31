@@ -1,91 +1,66 @@
-name: Desktop Build
+name: Cognia Beta 0.1.0
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - 'v*'
+    inputs:
+      api_url:
+        description: Desktop API prefix (blank uses http://localhost:8080/api/v1)
+        type: string
+        required: false
+        default: ''
+      publish:
+        description: Publish all successful builds together as Beta 0.1.0 (pre-release)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  group: cognia-beta-0.1.0
+  cancel-in-progress: false
 
-defaults:
-  run:
-    working-directory: cognia-ui
+env:
+  VERSION: 0.1.0-beta.1
+  FLUTTER_VERSION: 3.50.4
 
 jobs:
-  package:
-    name: ${{ matrix.platform }}-${{ matrix.arch }}
+  desktop:
+    name: Desktop ${{ matrix.platform }} ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            platform: mac
-            arch: x64
-          - os: macos-15
-            platform: mac
-            arch: arm64
-          - os: windows-latest
-            platform: win
-            arch: x64
-          - os: windows-11-arm
-            platform: win
-            arch: arm64
-          - os: ubuntu-latest
-            platform: linux
-            arch: x64
-          - os: ubuntu-24.04-arm
-            platform: linux
-            arch: arm64
-
+          - { os: macos-15-intel, platform: mac, arch: x64 }
+          - { os: macos-15, platform: mac, arch: arm64 }
+          - { os: windows-latest, platform: win, arch: x64 }
+          - { os: windows-11-arm, platform: win, arch: arm64 }
+          - { os: ubuntu-24.04, platform: linux, arch: x64 }
+          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64 }
+    defaults:
+      run:
+        working-directory: cognia-ui
     env:
-      COGNIA_DESKTOP_API_URL: ${{ vars.COGNIA_DESKTOP_API_URL }}
+      COGNIA_DESKTOP_API_URL: ${{ inputs.api_url }}
       COGNIA_TEST_BUNDLED_OFFICE: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.5.0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: cognia-ui/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Linux packaging tools
-        if: matrix.platform == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm
-
-      - name: Test agent and permissions
-        run: node tests/agent.test.mjs
-
-      - name: Build renderer, main and preload
-        run: pnpm build:desktop
-
-      - name: Package ${{ matrix.platform }} ${{ matrix.arch }}
-        run: pnpm exec electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
-
-      - name: Upload installers
-        uses: actions/upload-artifact@v4
+      - uses: pnpm/action-setup@v4
         with:
-          name: cognia-${{ matrix.platform }}-${{ matrix.arch }}
+          version: 11.5.0
+      - if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/agent.test.mjs tests/mobile-link.test.mjs
+      - run: pnpm dist:desktop --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-${{ matrix.platform }}-${{ matrix.arch }}
           path: |
             cognia-ui/release/*.AppImage
             cognia-ui/release/*.deb
@@ -95,3 +70,123 @@ jobs:
             cognia-ui/release/*.dmg
           if-no-files-found: error
           retention-days: 14
+
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: ./mvnw -B -Dtest=MobileRelayTest package
+      - run: mv "target/cognia-$VERSION.jar" "Cognia-$VERSION-server.jar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-server
+          path: Cognia-*-server.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  mobile:
+    name: Mobile ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: android }
+          - { os: macos-26, platform: ios }
+    defaults:
+      run:
+        working-directory: cognia-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.platform == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub && flutter test --no-pub
+      - name: Android APKs
+        if: matrix.platform == 'android'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir out
+          suffix=
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            export ANDROID_SIGNING_FILE="$RUNNER_TEMP/cognia.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_SIGNING_FILE"
+            unset ANDROID_KEYSTORE_BASE64
+          else
+            echo "::warning::Using a temporary Android test signing key. Updates will require reinstalling."
+            suffix=-testkey
+          fi
+          flutter build apk --release --split-per-abi --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER" --no-pub
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "out/Cognia-$VERSION-android-$abi$suffix.apk"
+          done
+      - name: Build unsigned iOS device app for signing
+        if: matrix.platform == 'ios'
+        run: |
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          if (( ${sdk%%.*} < 26 )); then
+            echo "::error::Select Xcode 26 or newer to include native Liquid Glass controls."
+            exit 1
+          fi
+          flutter build ios --release --no-codesign --no-pub --build-name=0.1.0 --build-number="$GITHUB_RUN_NUMBER"
+          mkdir out Payload
+          ditto build/ios/iphoneos/Runner.app Payload/Runner.app
+          ditto -c -k --keepParent Payload "out/Cognia-$VERSION-ios-arm64-unsigned.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-${{ matrix.platform }}
+          path: cognia-mobile/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: inputs.publish
+    needs: [desktop, server, mobile]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: beta-*
+          path: packages
+      - name: Verify all artifacts and publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DESKTOP_API: ${{ inputs.api_url }}
+        run: |
+          set -euo pipefail
+          mkdir release
+          for group in server android ios linux-{x64,arm64} win-{x64,arm64} mac-{x64,arm64}; do
+            for file in "packages/beta-$group"/*; do
+              name=$(basename "$file")
+              [[ -s "$file" && "$name" == "Cognia-$VERSION-"* && ! -e "release/$name" ]]
+              cp "$file" release/
+            done
+          done
+          cd release
+          sha256sum Cognia-* > SHA256SUMS.txt
+          printf '%s\n\n' 'Cognia 首次公开测试版。请配套部署同版本后端，手机端扫码接入。' \
+            "桌面端 API 配置：${DESKTOP_API:-http://localhost:8080/api/v1}" \
+            'localhost 模式需要手机和电脑在同一局域网。公网连接需要 HTTPS。' \
+            'iOS 是未签名的 arm64 设备包，需自行签名。带 testkey 的 Android 包仅供测试，跨构建升级需卸载重装。桌面安装包尚未签名或公证。' > ../notes.md
+          gh release create "v$VERSION" Cognia-* SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title 'Beta 0.1.0' --notes-file ../notes.md --prerelease --latest=false

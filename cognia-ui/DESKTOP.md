@@ -56,17 +56,18 @@ pnpm dist:desktop:dir
 
 ## API origin
 
-Set `COGNIA_DESKTOP_API_URL` before starting Vite or building the app. Include
+Use `--api-url` when packaging or set `COGNIA_DESKTOP_API_URL` in the environment. Include
 the whole HTTP(S) API prefix, without credentials, query parameters or fragments.
 
 ```bash
 COGNIA_DESKTOP_API_URL=https://example.org/cognia/api/v1 pnpm build:desktop
-COGNIA_DESKTOP_API_URL=https://example.org/cognia/api/v1 pnpm dist:desktop
+pnpm dist:desktop --api-url https://example.org/cognia/api/v1 --linux --x64 --publish never
 ```
 
-This variable can also be set in `.env.desktop.local` or in the CI build environment.
-It takes precedence over `VITE_API_BASE_URL`, which defaults to
-`http://localhost:8080/api/v1` in `.env.desktop`. Changes require a rebuild.
+The CLI option takes precedence over the environment variable. Builds default
+to `http://localhost:8080/api/v1`. Changing the API requires a rebuild.
+[Mobile pairing](../cognia-mobile/README.md) advertises the selected LAN address
+for loopback APIs and keeps the full HTTPS prefix for remote deployments.
 The renderer and main process share the same URL. The main process adjusts CORS
 headers only for requests from the app's main frame to that API. Authentication
 uses bearer tokens. Server image paths starting with `/api/v1/` use the configured
@@ -78,6 +79,14 @@ change the web build.
 Custom workspace chats always use research mode (研究). Default chats also offer
 retrieval (检索). Each saved default chat reuses a private subfolder of
 `~/.cognia/workspace/` across turns and restarts, scoped to the server and account.
+Saved research chats restore generated file cards and inline images from this
+device. Open the same conversation with the same account and API address.
+The desktop app keeps a local index of verified outputs. It does not upload
+these files to chat history. Moving a file can leave its card marked missing.
+After a default desktop build, run `node tests/output-restart.cjs` to verify a
+cold start with an isolated profile. Set `COGNIA_TEST_ASAR` to the absolute path
+of a packaged `app.asar` to check the packaged renderer and Electron bridge.
+
 Temporary chats reuse an OS temp folder until app exit. Local Markdown skills are loaded from
 `~/.cognia/skills/*.md` and `~/.cognia/skills/*/SKILL.md`. Type `/` to select a skill and `/workspace` to set a directory
 or restrict local tools. See [Agent and skill usage](../docs/agent-skills.md)
@@ -176,13 +185,7 @@ the `rpm` package on the Ubuntu runner before invoking electron-builder.
 
 ## GitHub Actions
 
-The repository workflow [desktop-release.yml](../.github/workflows/desktop-release.yml) packages
-
-- macOS x64 and arm64
-- Windows x64 and arm64
-- Linux x64 and arm64
-
-Set the repository variable `COGNIA_DESKTOP_API_URL` to select the API. The workflow tests each packaged Office runtime. It runs on manual dispatch or tags matching `v*`, uploads one artifact per
-platform/arch, and leaves signing/notarization disabled by default. Add the
-relevant Apple/Windows signing secrets and remove the unsigned defaults if
-release signing is needed.
+Run [Cognia Beta 0.1.0](../.github/workflows/desktop-release.yml) manually.
+Set `api_url` for a remote installation. Clear `publish` to build artifacts
+without creating a release. See the [release guide](../docs/beta-release.md)
+for platforms, signing and pre-release details.

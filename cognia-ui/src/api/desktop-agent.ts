@@ -29,7 +29,7 @@ interface Bridge {
   windowControl(action: WindowControl): Promise<void>
   plugins(account:string, action:PluginAction): Promise<PluginState>
   localSkills(): Promise<Skill[]>
-  outputs(account: string, conversation: string, times: number[]): Promise<Record<number, Download[]>>
+  outputs(account: string, conversation: string, times: number[]): Promise<Record<number, Download[] | null>>
   previewImage(id: string, account: string): Promise<string>
   fileIcon(id: string, account: string): Promise<string | undefined>
   fileApps(id: string, account: string, refresh?: boolean): Promise<FileApp[]>
@@ -79,7 +79,7 @@ export const localSkills = () => bridge?.localSkills() ?? Promise.resolve([])
 export const saveDownload = (id: string, account: string) => bridge?.saveDownload(id, account)
 export type { Download, FileApp }
 export async function savedOutputs(account: string, conversation: string, times: number[]) {
-  const results: Record<number, Download[]> = {}
+  const results: Record<number, Download[] | null> = {}
   if (bridge) {
     for (let i = 0; i < times.length; i += 100)
       Object.assign(results, await bridge.outputs(account, conversation, times.slice(i, i + 100)))

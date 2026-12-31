@@ -48,6 +48,7 @@ export interface ApprovalRequest {
   details: string
   paths: string[]
   elevated?: boolean
+  external?: boolean
 }
 export interface AgentSettings {
   maxSteps: number

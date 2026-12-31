@@ -60,12 +60,12 @@ test('single-agent loop observes results, invokes advertised tools only and stop
   const events = []
   const actions = [
     { tool: 'calculate', arguments: { expression: '1+2' } },
-    { tool: 'rag_retrieve', arguments: { query: 'three' } },
-    { tool: 'rag_retrieve', arguments: { query: 'three' } },
+    // A successful call, its duplicate and both default correction attempts.
+    ...Array.from({ length: 4 }, () => ({ tool: 'rag_retrieve', arguments: { query: 'three' } })),
   ]
   const hooks = {
     infer: async context => {
-      if (actions.length === 2) assert.match(context, /"observation":"3"/)
+      if (actions.length === 4) assert.match(context, /"observation":"3"/)
       return JSON.stringify(actions.shift())
     },
     remote: async () => 'result',
@@ -74,6 +74,7 @@ test('single-agent loop observes results, invokes advertised tools only and stop
   }
   const result = await react([{ function: { name: 'rag_retrieve' } }], hooks, async (_, args) => calculate(args.expression))
   assert.match(result, /result/)
+  assert.equal(actions.length, 0)
   assert.equal(events.length, 4)
   await assert.rejects(react([], { ...hooks, infer: async () => '{"tool":"spawn_agent"}' }, async () => ''))
   let count = 0

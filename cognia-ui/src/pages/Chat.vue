@@ -1147,14 +1147,21 @@ async function loadConversation(id: string) {
       })),
     }))
     if (supportsAgent) {
-      const turns = messages.value.filter(m => m.metrics?.execution?.events.some(e => e.kind === 'tool'))
-      const times = turns.map(m => m.metrics!.execution!.started)
-      void savedOutputs(workspaces.account, targetId, times).then(files => {
-        if (seq !== conversationLoadSeq) return
-        for (const message of turns) {
-          const cards = files[message.metrics!.execution!.started]
+      // The displayed trace is bounded and may no longer include the tool that
+      // wrote a file. Look up saved turns by the same key used at write time.
+      const turns = messages.value.flatMap(message => {
+        const started = Number(message.metrics?.execution?.started)
+        return message.role === 'assistant' && Number.isSafeInteger(started) && started > 0
+          ? [{ message, started }] : []
+      })
+      const account = workspaces.account
+      void savedOutputs(account, conversationId.value, turns.map(t => t.started)).then(files => {
+        if (seq !== conversationLoadSeq || account !== workspaces.account) return
+        for (const { message, started } of turns) {
+          const cards = files[started]
           if (cards?.length) message.downloads = cards
         }
+        if (Object.values(files).includes(null)) toast.warning('部分本机文件卡片无法加载')
       }).catch(() => toast.error('无法加载本机文件卡片'))
     }
     if (detail.modelId && availableModels.value.some(item => String(item.id) === String(detail.modelId)))
