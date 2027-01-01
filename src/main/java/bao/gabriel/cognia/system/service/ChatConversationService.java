@@ -15,6 +15,8 @@ public interface ChatConversationService {
 
     List<WorkspaceConversationPreview> workspacePreviews(Long userId);
 
+    void rename(String conversationId, Long userId, String title);
+
     void move(String conversationId, Long userId, String workspaceId);
 
     void resetWorkspace(String workspaceId, Long userId);

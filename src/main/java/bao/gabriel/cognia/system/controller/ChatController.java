@@ -99,6 +99,15 @@ public class ChatController {
         return ApiResponse.success(message.toString());
     }
 
+    public record RenameConversation(String title) {}
+
+    @PutMapping("/conversations/{id}/title")
+    @PreAuthorize("hasAuthority('chat:read')")
+    public ApiResponse<Void> rename(@PathVariable String id, @RequestBody RenameConversation request) {
+        conversationService.rename(id, SecurityUtils.getUserId(), request.title());
+        return ApiResponse.success();
+    }
+
     public record MoveConversation(String workspaceId) {}
 
     @PutMapping("/conversations/{id}/workspace")

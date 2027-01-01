@@ -142,6 +142,17 @@ public class ChatConversationServiceImpl implements ChatConversationService {
     }
 
     @Override
+    public void rename(String conversationId, Long userId, String title) {
+        if (title == null || title.isBlank() || title.length() > 60)
+            throw BusinessException.badRequest("标题须为 1 至 60 个字符");
+        int updated = conversationMapper.update(null, new LambdaUpdateWrapper<ChatConversation>()
+                .eq(ChatConversation::getUserId, userId)
+                .eq(ChatConversation::getPublicId, conversationId)
+                .set(ChatConversation::getTitle, title.strip()));
+        if (updated == 0) throw BusinessException.notFound("对话不存在");
+    }
+
+    @Override
     public void move(String conversationId, Long userId, String workspaceId) {
         int updated = conversationMapper.update(null, new LambdaUpdateWrapper<ChatConversation>()
                 .eq(ChatConversation::getUserId, userId)

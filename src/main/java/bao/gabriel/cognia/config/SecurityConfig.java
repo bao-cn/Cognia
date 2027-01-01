@@ -60,7 +60,8 @@ public class SecurityConfig {
                                 "/api/v1/oauth2/authorize").permitAll()
                         .requestMatchers(HttpMethod.POST, "/mcp", "/api/v1/oauth2/register",
                                 "/api/v1/oauth2/token", "/api/v1/oauth2/revoke").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/mobile/call", "/api/v1/mobile/poll",
+                        .requestMatchers(HttpMethod.GET, "/api/v1/mobile/events").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/mobile/event", "/api/v1/mobile/call", "/api/v1/mobile/poll",
                                 "/api/v1/mobile/reply", "/api/v1/mobile/close").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register",
