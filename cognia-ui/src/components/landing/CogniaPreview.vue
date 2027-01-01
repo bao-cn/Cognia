@@ -7,7 +7,7 @@
       <div class="flex flex-1 items-center justify-center gap-2">
         <img :src="siteStore.logo" :alt="siteStore.siteName" class="size-3.5 rounded" />
         <span class="text-[10px] font-medium text-white/55">{{ siteStore.siteName }}</span>
-        <span class="rounded border border-white/10 px-1 py-px text-[7px] uppercase tracking-wider text-white/25">Preview</span>
+        <span class="rounded border border-white/10 px-1 py-px text-[7px] uppercase tracking-wider text-white/25">Beta</span>
       </div>
       <IconLayoutSidebar class="size-3.5 text-white/30" />
       <IconDots class="size-3.5 text-white/30" />

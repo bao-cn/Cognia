@@ -33,11 +33,11 @@
                   <path d="M9 6C10.53 9.82 13.68 12.97 17.5 14.5C13.68 16.03 10.53 19.18 9 23C7.47 19.18 4.32 16.03 0.5 14.5C4.32 12.97 7.47 9.82 9 6Z" fill="#c7d7ff" />
                   <path d="M19.5 1C20.22 2.8 21.7 4.28 23.5 5C21.7 5.72 20.22 7.2 19.5 9C18.78 7.2 17.3 5.72 15.5 5C17.3 4.28 18.78 2.8 19.5 1Z" fill="#a6c2ff" opacity=".7" />
                 </svg>
-                预览版
+                Beta 0.1.0
               </span>
               <h1 class="text-[34px] font-normal leading-[1.45] tracking-[-0.02em] text-white sm:text-[40px] sm:leading-[60px]">
                 <span class="font-medium">{{ siteStore.siteName }}</span><br />
-                现在，开箱即用
+                桌面与手机，随时可用
               </h1>
             </div>
 
@@ -46,7 +46,7 @@
                 为年轻团队、高校组织与新兴企业而生的 RAG 知识系统
               </p>
               <p class="text-[16px] leading-[1.6] text-white/50 sm:text-[16px]">
-                没有组织树，加入团队，频道自然汇聚知识；公开频道还会被更多伙伴看见和订阅
+                桌面端连接本地工作空间与 Skills，手机扫码远程执行，MCP 把频道带进你的 AI 客户端
               </p>
             </div>
 
@@ -113,6 +113,24 @@
                   </Transition>
                 </div>
               </div>
+              <div class="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-white/35">
+                <a
+                  :href="`${githubRepo}/releases`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex items-center gap-1 transition hover:text-white/70"
+                >
+                  <IconDeviceMobile class="size-3.5" /> 手机控制 · Android / iOS
+                </a>
+                <a
+                  :href="`${githubRepo}/blob/dev/cognia-mobile/README.md`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex items-center gap-1 transition hover:text-white/70"
+                >
+                  移动端使用说明 <IconArrowUpRight class="size-3" />
+                </a>
+              </div>
             </div>
           </div>
 
@@ -122,8 +140,127 @@
         </div>
       </section>
 
+      <!-- Clients -->
+      <section id="clients" class="mx-auto w-full max-w-[1188px] scroll-mt-24 px-5 pb-4 md:px-6">
+        <Reveal>
+          <div class="mx-auto flex max-w-[820px] flex-col items-center text-center">
+            <span class="font-mono text-[11px] font-medium uppercase tracking-[0.24em] text-white/35">客户端与扩展</span>
+            <h2 class="mt-4 text-[30px] font-normal leading-tight tracking-[-0.02em] text-white sm:text-[36px]">一个账号，三种工作方式</h2>
+            <p class="mt-4 max-w-[620px] text-[15px] leading-[1.7] text-white/45">
+              桌面端负责本地执行，手机负责远程控制，MCP 把你的 AI 客户端接入团队知识库。
+            </p>
+          </div>
+        </Reveal>
+
+        <div class="mt-12 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Reveal :delay="60">
+            <article class="group flex h-full min-h-[390px] flex-col rounded-2xl border border-white/[0.06] bg-white/[0.02] p-7 transition-colors hover:border-white/[0.11]">
+              <div class="flex size-10 items-center justify-center rounded-xl border border-[#c7d7ff]/15 bg-[#c7d7ff]/[0.06] text-[#dbe6ff]">
+                <IconDeviceDesktop class="size-4" stroke-width="1.6" />
+              </div>
+              <h3 class="mt-5 text-[19px] font-normal text-white">桌面端</h3>
+              <p class="mt-2 text-[12px] text-white/30">Windows · macOS · Linux · Electron</p>
+              <p class="mt-4 text-[14px] leading-[1.75] text-white/50">
+                独立窗口运行，保留本地工作空间、本地 Skills 和可校验的文件卡片。登录后获得可撤销的加密设备会话。
+              </p>
+              <div class="mt-5 flex flex-wrap gap-1.5 text-[10px] text-white/40">
+                <span class="rounded-full border border-white/[0.08] px-2.5 py-1">x64 / arm64</span>
+                <span class="rounded-full border border-white/[0.08] px-2.5 py-1">文件卡片</span>
+                <span class="rounded-full border border-white/[0.08] px-2.5 py-1">设备会话</span>
+              </div>
+              <div class="mt-auto flex flex-wrap items-center gap-3 pt-6">
+                <a
+                  :href="`${githubRepo}/releases`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-[12px] font-medium text-[#0a0a0a] transition hover:bg-white/90"
+                >
+                  <IconDownload class="size-3.5" /> 下载 Beta 客户端
+                </a>
+                <a
+                  :href="`${githubRepo}/blob/dev/docs/beta-release.md`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="text-[11px] text-white/35 transition hover:text-white/70"
+                >
+                  构建与签名说明
+                </a>
+              </div>
+            </article>
+          </Reveal>
+
+          <Reveal :delay="120">
+            <article class="group flex h-full min-h-[390px] flex-col rounded-2xl border border-white/[0.06] bg-white/[0.02] p-7 transition-colors hover:border-white/[0.11]">
+              <div class="flex size-10 items-center justify-center rounded-xl border border-[#c7d7ff]/15 bg-[#c7d7ff]/[0.06] text-[#dbe6ff]">
+                <IconDeviceMobile class="size-4" stroke-width="1.6" />
+              </div>
+              <h3 class="mt-5 text-[19px] font-normal text-white">手机控制</h3>
+              <p class="mt-2 text-[12px] text-white/30">Android · iOS · 扫码连接</p>
+              <p class="mt-4 text-[14px] leading-[1.75] text-white/50">
+                扫描桌面端二维码即可连接。不用重新登录，不保存模型密钥；任务通过加密中继下发，高风险操作回到电脑确认。
+              </p>
+              <div class="mt-5 flex items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+                <div class="grid size-12 shrink-0 grid-cols-4 gap-0.5 rounded-md bg-white p-1.5">
+                  <span v-for="n in 16" :key="n" class="aspect-square rounded-[1px]" :class="n % 3 === 0 || n % 5 === 0 ? 'bg-[#0a0a0a]' : 'bg-transparent'" />
+                </div>
+                <div class="min-w-0">
+                  <p class="flex items-center gap-1.5 text-[11px] text-white/65"><IconQrcode class="size-3.5" /> 扫码连接电脑</p>
+                  <p class="mt-1 text-[10px] text-white/30">二维码 2 分钟有效，一次性凭据</p>
+                </div>
+              </div>
+              <div class="mt-auto flex flex-wrap items-center gap-3 pt-6">
+                <a
+                  :href="`${githubRepo}/releases`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.12] px-4 text-[12px] font-medium text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+                >
+                  查看安装包 <IconArrowUpRight class="size-3.5 opacity-50" />
+                </a>
+                <a
+                  :href="`${githubRepo}/blob/dev/cognia-mobile/README.md`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="text-[11px] text-white/35 transition hover:text-white/70"
+                >
+                  使用说明
+                </a>
+              </div>
+            </article>
+          </Reveal>
+
+          <Reveal :delay="180">
+            <article class="group flex h-full min-h-[390px] flex-col rounded-2xl border border-white/[0.06] bg-white/[0.02] p-7 transition-colors hover:border-white/[0.11]">
+              <div class="flex size-10 items-center justify-center rounded-xl border border-[#c7d7ff]/15 bg-[#c7d7ff]/[0.06] text-[#dbe6ff]">
+                <IconPlugConnected class="size-4" stroke-width="1.6" />
+              </div>
+              <h3 class="mt-5 text-[19px] font-normal text-white">MCP Server</h3>
+              <p class="mt-2 text-[12px] text-white/30">OAuth 2.1 · PKCE · Streamable HTTP</p>
+              <p class="mt-4 text-[14px] leading-[1.75] text-white/50">
+                把频道和知识库接入 Claude、Cursor 等支持 MCP 的客户端。用户通过浏览器授权，权限由 OAuth scope 与账号角色共同约束。
+              </p>
+              <div class="mt-5 flex flex-wrap gap-1.5 text-[10px] text-white/40">
+                <span class="rounded-full border border-white/[0.08] px-2.5 py-1">读取频道</span>
+                <span class="rounded-full border border-white/[0.08] px-2.5 py-1">上传文件</span>
+                <span class="rounded-full border border-white/[0.08] px-2.5 py-1">管理订阅</span>
+              </div>
+              <div class="mt-auto flex flex-wrap items-center gap-3 pt-6">
+                <a
+                  :href="`${githubRepo}/blob/dev/docs/MCP.md`"
+                  target="_blank"
+                  rel="noreferrer"
+                  class="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.12] px-4 text-[12px] font-medium text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+                >
+                  MCP 接入手册 <IconArrowUpRight class="size-3.5 opacity-50" />
+                </a>
+              </div>
+            </article>
+          </Reveal>
+        </div>
+      </section>
+
       <!-- Capabilities -->
-      <section class="mx-auto w-full max-w-[1188px] px-5 py-28 md:px-6 md:pb-40 md:pt-[180px]">
+      <section class="mx-auto w-full max-w-[1188px] px-5 py-16 md:px-6 md:pb-40 md:pt-28">
         <Reveal>
           <div class="mx-auto flex max-w-[820px] flex-col items-center text-center">
             <h2 class="text-[30px] font-normal leading-tight tracking-[-0.02em] text-white sm:text-[36px]">知识，以团队的方式生长</h2>
@@ -294,8 +431,8 @@
                 开始使用
                 <IconArrowUpRight class="ml-1 size-4" />
               </Button>
-              <Button variant="outline" class="h-[42px] rounded-full border-white/[0.12] bg-white/[0.06] px-5 text-[15px] font-medium text-white hover:bg-white/[0.1] hover:text-white" @click="comingSoon('API 文档')">
-                开发者文档
+              <Button variant="outline" class="h-[42px] rounded-full border-white/[0.12] bg-white/[0.06] px-5 text-[15px] font-medium text-white hover:bg-white/[0.1] hover:text-white" @click="openExternal(`${githubRepo}/blob/dev/docs/MCP.md`)">
+                MCP 与开发者文档
               </Button>
               <Button variant="outline" class="h-[42px] rounded-full border-white/[0.12] bg-white/[0.06] px-5 text-[15px] font-medium text-white hover:bg-white/[0.1] hover:text-white" @click="router.push('/legal/privacy')">
                 隐私政策
@@ -370,10 +507,15 @@ import {
   IconCheck,
   IconChevronDown,
   IconCopy,
+  IconDeviceDesktop,
+  IconDeviceMobile,
+  IconDownload,
   IconFileText,
   IconHash,
   IconHeadset,
   IconLock,
+  IconPlugConnected,
+  IconQrcode,
   IconQuote,
   IconRefresh,
   IconSearch,
@@ -411,18 +553,19 @@ const siteStore = useSiteStore()
 const inClient = isCogniaClient()
 const clientVersion = getClientVersion()
 const platform = getClientPlatform()
+const githubRepo = 'https://github.com/bao-cn/Cognia'
 
 const fallbackAssets: DownloadAsset[] = [
-  { code: 'WINDOWS_X64', name: 'Windows exe（x64）', platform: 'windows', arch: 'x64', packageType: 'exe', version: '1.0.0', enabled: true },
-  { code: 'WINDOWS_ARM64', name: 'Windows exe（ARM64）', platform: 'windows', arch: 'arm64', packageType: 'exe', version: '1.0.0', enabled: true },
-  { code: 'MACOS_ARM64', name: 'macOS dmg（Apple 芯片）', platform: 'macos', arch: 'arm64', packageType: 'dmg', version: '1.0.0', enabled: true },
-  { code: 'MACOS_X64', name: 'macOS dmg（Intel）', platform: 'macos', arch: 'x64', packageType: 'dmg', version: '1.0.0', enabled: true },
-  { code: 'LINUX_X64', name: 'Linux AppImage（amd64）', platform: 'linux', arch: 'amd64', packageType: 'appimage', version: '1.0.0', enabled: true },
-  { code: 'LINUX_APPIMAGE_ARM64', name: 'Linux AppImage（arm64）', platform: 'linux', arch: 'arm64', packageType: 'appimage', version: '1.0.0', enabled: true },
-  { code: 'LINUX_DEB_AMD64', name: 'Linux deb（amd64）', platform: 'linux', arch: 'amd64', packageType: 'deb', version: '1.0.0', enabled: true },
-  { code: 'LINUX_DEB_ARM64', name: 'Linux deb（arm64）', platform: 'linux', arch: 'arm64', packageType: 'deb', version: '1.0.0', enabled: true },
-  { code: 'LINUX_RPM_AMD64', name: 'Linux rpm（amd64）', platform: 'linux', arch: 'amd64', packageType: 'rpm', version: '1.0.0', enabled: true },
-  { code: 'LINUX_RPM_ARM64', name: 'Linux rpm（arm64）', platform: 'linux', arch: 'arm64', packageType: 'rpm', version: '1.0.0', enabled: true },
+  { code: 'WINDOWS_X64', name: 'Windows exe（x64）', platform: 'windows', arch: 'x64', packageType: 'exe', version: '0.1.0-beta.1', enabled: true },
+  { code: 'WINDOWS_ARM64', name: 'Windows exe（ARM64）', platform: 'windows', arch: 'arm64', packageType: 'exe', version: '0.1.0-beta.1', enabled: true },
+  { code: 'MACOS_ARM64', name: 'macOS dmg（Apple 芯片）', platform: 'macos', arch: 'arm64', packageType: 'dmg', version: '0.1.0-beta.1', enabled: true },
+  { code: 'MACOS_X64', name: 'macOS dmg（Intel）', platform: 'macos', arch: 'x64', packageType: 'dmg', version: '0.1.0-beta.1', enabled: true },
+  { code: 'LINUX_X64', name: 'Linux AppImage（amd64）', platform: 'linux', arch: 'amd64', packageType: 'appimage', version: '0.1.0-beta.1', enabled: true },
+  { code: 'LINUX_APPIMAGE_ARM64', name: 'Linux AppImage（arm64）', platform: 'linux', arch: 'arm64', packageType: 'appimage', version: '0.1.0-beta.1', enabled: true },
+  { code: 'LINUX_DEB_AMD64', name: 'Linux deb（amd64）', platform: 'linux', arch: 'amd64', packageType: 'deb', version: '0.1.0-beta.1', enabled: true },
+  { code: 'LINUX_DEB_ARM64', name: 'Linux deb（arm64）', platform: 'linux', arch: 'arm64', packageType: 'deb', version: '0.1.0-beta.1', enabled: true },
+  { code: 'LINUX_RPM_AMD64', name: 'Linux rpm（amd64）', platform: 'linux', arch: 'amd64', packageType: 'rpm', version: '0.1.0-beta.1', enabled: true },
+  { code: 'LINUX_RPM_ARM64', name: 'Linux rpm（arm64）', platform: 'linux', arch: 'arm64', packageType: 'rpm', version: '0.1.0-beta.1', enabled: true },
 ]
 
 const downloadAssets = ref<DownloadAsset[]>([...fallbackAssets])
@@ -562,8 +705,8 @@ async function copySha256(): Promise<void> {
   }
 }
 
-function comingSoon(feature: string): void {
-  toast.info(`${feature} 即将上线`)
+function openExternal(url: string): void {
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 function closePlatforms(event: MouseEvent): void {
