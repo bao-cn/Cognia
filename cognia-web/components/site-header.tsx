@@ -6,6 +6,7 @@ import { siteConfig } from "@/lib/site";
 const nav = [
   { label: "功能", href: "#features" },
   { label: "工作流", href: "#workflow" },
+  { label: "客户端", href: "#clients" },
   { label: "自托管", href: "#self-host" },
   { label: "常见问题", href: "#faq" },
 ];
@@ -25,7 +26,7 @@ export function SiteHeader() {
           />
           <span className="text-[17px] font-semibold tracking-tight">Cognia</span>
           <span className="hidden rounded-full border border-white/10 px-2 py-0.5 text-[9px] uppercase tracking-[0.16em] text-white/40 sm:inline">
-            Preview
+            Beta
           </span>
         </Link>
 

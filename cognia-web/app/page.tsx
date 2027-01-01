@@ -1,4 +1,5 @@
 import { Cta } from "@/components/cta";
+import { Clients } from "@/components/clients";
 import { Faq } from "@/components/faq";
 import { Features } from "@/components/features";
 import { Hero } from "@/components/hero";
@@ -19,7 +20,7 @@ const jsonLd = [
     url: siteConfig.url,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "Knowledge Management",
-    operatingSystem: "Web, Docker, Windows, macOS, Linux",
+    operatingSystem: "Web, Docker, Windows, macOS, Linux, Android, iOS",
     softwareVersion: siteConfig.version,
     license: "https://opensource.org/license/mit",
     codeRepository: siteConfig.github,
@@ -37,6 +38,8 @@ const jsonLd = [
       "Ollama 本地模型",
       "Docker 自托管",
       "团队协作与权限",
+      "桌面端与手机控制",
+      "MCP OAuth 接入",
     ],
     author: {
       "@type": "Organization",
@@ -79,6 +82,7 @@ export default function HomePage() {
         <TechStrip />
         <Features />
         <Workflow />
+        <Clients />
         <SelfHost />
         <Faq />
         <Cta />

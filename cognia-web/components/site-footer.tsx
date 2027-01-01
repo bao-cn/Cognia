@@ -21,6 +21,7 @@ export function SiteFooter() {
             <p className="text-[10px] uppercase tracking-[0.18em] text-white/25">产品</p>
             <a href="#features" className="block hover:text-white">功能</a>
             <a href="#workflow" className="block hover:text-white">工作流</a>
+            <a href="#clients" className="block hover:text-white">客户端</a>
             <a href="#self-host" className="block hover:text-white">自托管</a>
           </div>
           <div className="space-y-2.5">
@@ -53,7 +54,7 @@ export function SiteFooter() {
             甘公网安备62011102000239号
           </a>
         </div>
-        <span>Preview build · 功能与数据结构仍在快速迭代</span>
+        <span>Beta 0.1.0-beta.1 · 功能与数据结构仍在快速迭代</span>
       </div>
     </footer>
   );

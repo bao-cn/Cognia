@@ -25,8 +25,18 @@ export const faqItems = [
       "会。Cognia 会先检索相关文档片段，再基于命中的片段生成回答，并在回答下方列出来源文件、片段和相似度，方便核对原文。",
   },
   {
+    question: "有桌面端和手机端吗？",
+    answer:
+      "有。桌面端支持 Windows、macOS 和 Linux，提供本地工作空间、本地 Skills、文件卡片和加密设备会话；手机端支持 Android 与 iOS，通过扫描桌面端二维码进行控制，不需要在手机上配置模型。Beta 安装包从 GitHub Releases 下载，桌面包目前未签名，iOS 包需要自行签名。",
+  },
+  {
+    question: "可以通过 MCP 接入其他 AI 客户端吗？",
+    answer:
+      "可以。Cognia 提供基于 OAuth 2.1 与 PKCE 的 MCP Server，Claude、Cursor 等支持 MCP 的客户端可以读取频道与文档、管理订阅并上传文件。管理员在控制台维护 OAuth 应用和授权记录，权限同时受 OAuth scope 与账号角色约束。",
+  },
+  {
     question: "现在可以用于生产环境吗？",
     answer:
-      "Cognia 仍处于预览版，功能与数据结构还在快速迭代。建议先用于内部团队、课题组或小范围试用，并在升级前备份数据库与对象存储。",
+      "Cognia 目前处于 Beta 阶段，功能与数据结构仍在快速迭代。建议先用于内部团队、课题组或小范围试用，升级前备份数据库与对象存储，并阅读 Beta 发布说明与桌面端签名说明。",
   },
 ];

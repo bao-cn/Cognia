@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, Check, Sparkles } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Download, Sparkles } from "lucide-react";
 import { GithubIcon } from "@/components/icons";
 import { ProductPreview } from "@/components/product-preview";
 import { TiltPreview } from "@/components/tilt-preview";
@@ -34,7 +34,7 @@ export function Hero() {
         <div className="mx-auto flex max-w-[860px] flex-col items-center text-center">
           <div className="inline-flex items-center gap-2 font-mono text-[12px] font-medium uppercase leading-none tracking-[0.22em] text-white/45">
             <svg data-v-922443ab="" viewBox="0 0 24 24" className="size-3 -translate-y-px" aria-hidden="true"><path data-v-922443ab="" d="M9 6C10.53 9.82 13.68 12.97 17.5 14.5C13.68 16.03 10.53 19.18 9 23C7.47 19.18 4.32 16.03 0.5 14.5C4.32 12.97 7.47 9.82 9 6Z" fill="#c7d7ff"></path><path data-v-922443ab="" d="M19.5 1C20.22 2.8 21.7 4.28 23.5 5C21.7 5.72 20.22 7.2 19.5 9C18.78 7.2 17.3 5.72 15.5 5C17.3 4.28 18.78 2.8 19.5 1Z" fill="#a6c2ff" opacity=".7"></path></svg>
-            <span className="text-white/30">预览版</span>
+            <span className="text-white/30">Beta 0.1.0</span>
           </div>
 
           <h1 className="mt-7 text-balance text-[40px] font-medium leading-[1.12] tracking-[-0.045em] text-white sm:text-[64px] lg:text-[76px]">
@@ -49,7 +49,7 @@ export function Hero() {
           </h1>
 
           <p className="animate-rise-late mt-6 max-w-[620px] text-balance text-[14px] leading-7 text-white/55 sm:text-[16px] sm:leading-8">
-            为年轻团队、高校组织与新兴企业而生的 RAG 知识系统<br></br>没有组织树，加入团队，频道自然汇聚知识；公开频道还会被更多伙伴看见和订阅
+            为年轻团队、高校组织与新兴企业而生的 RAG 知识系统<br></br>网页、桌面与手机随时接入，通过 MCP 把你的 AI 客户端连到团队知识
           </p>
 
           <div className="animate-rise-late mt-8 flex w-full flex-col items-center justify-center gap-3 sm:flex-row">
@@ -73,12 +73,15 @@ export function Hero() {
               <ArrowUpRight className="size-3.5 opacity-40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-70" />
             </a>
             <a
-              href="#features"
+              href="#clients"
               className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.025] px-6 text-[13px] font-medium text-white/65 transition hover:bg-white/[0.06] hover:text-white sm:w-auto"
             >
-              了解它能做什么 <ArrowRight className="size-3.5 opacity-50" />
+              <Download className="size-3.5 opacity-60" /> 下载客户端 <ArrowRight className="size-3.5 opacity-50" />
             </a>
           </div>
+          <a href="#features" className="animate-rise-late mt-4 inline-flex items-center gap-1.5 text-[11px] text-white/35 transition hover:text-white/65">
+            了解它能做什么 <ArrowRight className="size-3 opacity-60" />
+          </a>
 
         </div>
 

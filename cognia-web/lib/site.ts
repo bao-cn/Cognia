@@ -6,13 +6,13 @@ export const siteConfig = {
   title: "Cognia — 开源 RAG 知识库与团队知识空间",
   shortTitle: "Cognia · 开源 RAG 知识库",
   description:
-    "Cognia 是开源的 RAG 知识库与团队知识空间。上传文档自动解析、分片与向量化，在频道里检索问答，每个回答都有出处。支持 OpenAI 兼容模型与 Ollama，Docker Compose 自托管，MIT License。",
+    "Cognia 是开源的 RAG 知识库与团队知识空间。支持网页、桌面与手机控制，通过 MCP 接入 AI 客户端；上传文档自动解析、分片与向量化，在频道里检索问答，每个回答都有出处。支持 OpenAI 兼容模型与 Ollama，Docker Compose 自托管，MIT License。",
   url: rawSiteUrl.replace(/\/$/, ""),
   appUrl: rawAppUrl.replace(/\/$/, ""),
   github:
     process.env.NEXT_PUBLIC_GITHUB_URL ||
     "https://github.com/bao-cn/Cognia",
-  version: "0.1.0 Preview",
+  version: "0.1.0-beta.1",
   keywords: [
     "Cognia",
     "RAG",
@@ -29,5 +29,9 @@ export const siteConfig = {
     "Docker",
     "Vue",
     "Spring Boot",
+    "MCP",
+    "桌面端",
+    "手机控制",
+    "Flutter",
   ],
 };
