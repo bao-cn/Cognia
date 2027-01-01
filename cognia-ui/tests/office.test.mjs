@@ -79,7 +79,7 @@ test('create Office documents, resume and append slides, convert, verify outputs
     path.resolve(process.env.COGNIA_TEST_OFFICE_SCRIPT || 'electron/office.py')).then(JSON.parse)
   const create = args => run('office_create', args)
   const convert = (path, output) => run('office_convert', { path, output })
-  await writeFile(path.join(root, 'icon.png'), await readFile('build/icon.png'))
+  await writeFile(path.join(root, 'icon.png'), await readFile(new URL('../public/logo.png', import.meta.url)))
   const slides = [{ title: '管理学院', layout: 'cover', subtitle: '学院简介' },
     { title: '教学方向', bullets: ['金融学', '管理学'], chart: [{ label: '课程', value: 12 }] },
     { title: '学院概况', table: [['专业', '数量'], ['管理学', '12']] }]

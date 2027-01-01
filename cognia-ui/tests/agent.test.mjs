@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm, symlink, link } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, symlink, link } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -30,7 +30,7 @@ test('arithmetic parser handles precedence, invalid input and finite results', (
 })
 
 test('native file lifecycle, workspace boundary, command and cancellation', async t => {
-  const root = await mkdtemp(path.join(tmpdir(), 'cognia-native-'))
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'cognia-native-')))
   t.after(() => rm(root, { recursive: true, force: true }))
   const controller = new AbortController()
   const run = (name, args) => runNative(root, name, args, controller.signal)
@@ -318,7 +318,7 @@ test('approvals intersect the site ceiling, external access, command and web ris
 
 test('large files are filtered and sliced locally, including cross-buffer matches', async t => {
   const { writeFile } = await import('node:fs/promises')
-  const root = await mkdtemp(path.join(tmpdir(), 'cognia-scan-'))
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'cognia-scan-')))
   t.after(() => rm(root, { recursive: true, force: true }))
   const signal = new AbortController().signal
   const content = 'a'.repeat(65533) + '跨块匹配\n' + 'b'.repeat(2200000) + '\n最后一行'
