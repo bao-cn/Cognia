@@ -447,7 +447,7 @@ import AgentOutputFile from '@/components/AgentOutputFile.vue'
 import AgentApproval from '@/components/AgentApproval.vue'
 import AgentPermissionMenu from '@/components/AgentPermissionMenu.vue'
 import type { ApprovalMode } from '../../electron/policy'
-import { getMessageText, useChatTasks, type ChatTask, type ChatMessage, type ChatPart } from '@/stores/chat-tasks'
+import { getMessageText, restoreMessages, useChatTasks, type ChatTask, type ChatMessage, type ChatPart } from '@/stores/chat-tasks'
 import { Attachment, AttachmentActions, AttachmentAction, AttachmentMedia, AttachmentContent, AttachmentDescription,
   AttachmentTrigger, AttachmentTitle, AttachmentGroup } from '@/components/ui/attachment'
 import { Spinner } from '@/components/ui/spinner'
@@ -456,7 +456,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import ChatCommands, { type PickableChannel } from '@/components/ChatCommands.vue'
 import AgentTrace from '@/components/AgentTrace.vue'
 import AgentGuidance from '@/components/AgentGuidance.vue'
-import { restoreSteps, restoreTimeline } from '@/lib/agent-history'
 import type { AgentStep } from '@/components/agent-steps'
 import { useWorkspaces } from '@/stores/workspaces'
 import FlickeringGrid from '@/components/ui/flickering-grid/FlickeringGrid.vue'
@@ -469,12 +468,13 @@ import SkillComposer from '@/components/SkillComposer.vue'
 import { commandAt, plainDraft, splitDraft, trimDraft, type ComposerDraft } from '@/lib/inline-skills'
 import { skillApi } from '@/api/skills'
 import type { Skill } from '@/types/api'
-import { chatApi, channelApi, discoverApi, favoriteApi, profileApi } from '@/api'
+import { chatApi, favoriteApi } from '@/api'
+import { chatChannels } from '@/lib/chat-channels'
 import type { ChatAttachmentPayload, ChatAttachmentResult, CitationSource } from '@/api/chat'
 import CitationMarkdown from '@/components/CitationMarkdown.vue'
 import CitationPreviewDialog from '@/components/CitationPreviewDialog.vue'
 import MessageCitations from '@/components/MessageCitations.vue'
-import type { ChannelCard, ChatCapabilities, ChatConversationDetail, PublicChatModel } from '@/types/api'
+import type { ChatCapabilities, ChatConversationDetail, PublicChatModel } from '@/types/api'
 
 const tasks = useChatTasks()
 const attached = shallowRef<ChatTask>()
@@ -1046,27 +1046,7 @@ async function loadModels() {
 
 async function loadChannels() {
   try {
-    const profile = await profileApi.me()
-    const channels: PickableChannel[] = profile.channels
-      .map(item => ({ id: String(item.id), name: item.name, ownerLabel: '个人', embeddingReady: true }))
-    for (const team of profile.teams) {
-      try {
-        const list: ChannelCard[] = await channelApi.list('TEAM', team.id)
-        channels.push(...list.map(item => ({ id: String(item.id), name: item.name, ownerLabel: team.name || team.slug, embeddingReady: true })))
-      } catch {
-        // A team the viewer left or cannot read should not block chat.
-      }
-    }
-    const subscriptions = await discoverApi.subscriptions().catch(() => [])
-    for (const item of subscriptions) {
-      if (!channels.some(channel => channel.id === String(item.id)))
-        channels.push({ id: String(item.id), name: item.name, ownerLabel: item.ownerSlug, embeddingReady: true })
-    }
-    const readiness: Record<string, boolean> = await channelApi.embeddingReadiness(channels.map(channel => channel.id)).catch(() => ({} as Record<string, boolean>))
-    availableChannels.value = channels.map(channel => ({
-      ...channel,
-      embeddingReady: readiness[String(channel.id)] !== false,
-    }))
+    availableChannels.value = await chatChannels()
   } catch {
     // Channel selection is optional.
   } finally {
@@ -1120,32 +1100,7 @@ async function loadConversation(id: string) {
     setActiveConversation(conversationId.value, detail.title)
     tasks.markRead(targetId)
     channelIds.value = (detail.channelIds ?? []).map(String)
-    messages.value = detail.messages.map((message, index) => ({
-      // Scope ids to the conversation so Vue and the message scroller never
-      // reuse DOM/component instances from the previously opened chat.
-      id: `${detail.id}-${message.role}-${index}`,
-      serverId: message.id,
-      metrics: message.metrics,
-      timeline: message.metrics?.execution
-        ? restoreTimeline(message.metrics.execution, detail.messages[index - 1]?.content || '研究任务') : undefined,
-      downloads: message.id ? workspaces.downloads.get(String(message.id)) : undefined,
-      favorited: message.favorited,
-      feedback: message.feedback ?? null,
-      role: message.role,
-      parts: message.role === 'assistant'
-        ? [
-            ...restoreSteps(message.metrics?.execution),
-            ...(message.reasoning ? [{ type: 'reasoning' as const, text: message.reasoning, state: 'done' as const }] : []),
-            ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
-          ]
-        : [{ type: 'text' as const, text: message.content }],
-      citations: message.citations ?? [],
-      attachments: (message.attachments ?? []).map(attachment => ({
-        name: attachment.name,
-        kind: attachment.type,
-        url: attachment.url,
-      })),
-    }))
+    messages.value = restoreMessages(detail, workspaces.downloads)
     if (supportsAgent) {
       // The displayed trace is bounded and may no longer include the tool that
       // wrote a file. Look up saved turns by the same key used at write time.
@@ -1267,7 +1222,20 @@ function syncRoute() {
   if (attached.value && (id ? attached.value.id === id : temporary.value && attached.value.temporary)) return
   const live = tasks.find(id, temporary.value) ?? (temporary.value ? tasks.takeTemporaryResult() : undefined)
   if (live) {
-    resetConversation()
+    if (id && id === conversationId.value) {
+      // A phone can start a turn without changing the desktop route. Ignore a
+      // late history response and keep the desktop draft, uploads and file cards.
+      conversationLoadSeq++
+      loadingConversation.value = false
+      const cards = new Map(messages.value.flatMap(m => m.serverId && m.downloads ? [[m.serverId, m.downloads] as const] : []))
+      for (const message of live.messages) {
+        if (message.serverId && cards.has(message.serverId)) message.downloads = cards.get(message.serverId)
+      }
+      live.draft = localDraft.value
+      editingIndex.value = null
+      truncatedNotice.value = ''
+      conversationArchived.value = false
+    } else resetConversation()
     conversationId.value = live.id ?? null
     temporaryKey = live.temporaryKey
     messages.value = live.messages
@@ -1294,6 +1262,11 @@ function syncRoute() {
     return
   void loadConversation(id)
 }
+
+// Navigation alone cannot detect a new remote turn in the open conversation.
+watch(() => route.name === 'ChatConversation' ? tasks.find(String(route.params.conversationId)) : undefined, live => {
+  if (live && live !== attached.value) syncRoute()
+})
 
 watch([() => route.params.conversationId, () => route.name, () => route.query.workspace], () => {
   if (['Chat', 'ChatConversation', 'ChatTemporary'].includes(String(route.name))) syncRoute()

@@ -69,9 +69,11 @@ if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('electronAPI', {
     isElectron: true,
     mobile: {
+      resume: (account: string) => ipcRenderer.invoke('mobile:resume', account, accessToken),
       addresses: () => ipcRenderer.invoke('mobile:addresses'),
-      open: (address: string, account: string, workspace: string) =>
-        ipcRenderer.invoke('mobile:open', address, account, workspace, accessToken),
+      open: (account: string) => ipcRenderer.invoke('mobile:open', account, accessToken),
+      push: (id: string, data: string) => ipcRenderer.send('mobile:event', id, data),
+      file: (account: string, id: string) => ipcRenderer.invoke('mobile:file', account, id),
       close: () => ipcRenderer.invoke('mobile:close'),
       approve: (id: string) => ipcRenderer.invoke('mobile:approve', id),
       listen(status: (state?: LinkInfo) => void, request: (id: string, msg: MobileRequest) => Promise<MobileResponse>) {

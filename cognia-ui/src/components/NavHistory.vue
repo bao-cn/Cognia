@@ -2,6 +2,7 @@
 import SidebarTip from '@/components/SidebarTip.vue'
 import ConversationRow from './ConversationRow.vue'
 import { useWorkspaces } from '@/stores/workspaces'
+import { useChatTasks } from '@/stores/chat-tasks'
 import { useChatStore } from '@/stores/chat'
 import { computed, ref } from 'vue'
 import { useIntersectionObserver } from '@vueuse/core'
@@ -12,7 +13,8 @@ const emit = defineEmits<{ 'new': [] }>()
 const isMenuCollapsed = ref(false)
 const chat = useChatStore()
 const spaces = useWorkspaces()
-const items = computed(() => chat.conversations.filter(c => !spaces.archivedIds.has(c.workspaceId ?? 'default')))
+const tasks = useChatTasks()
+const items = computed(() => tasks.withRunning(chat.conversations).filter(c => !spaces.archivedIds.has(c.workspaceId ?? 'default')))
 const sentinel = ref<HTMLElement>()
 useIntersectionObserver(sentinel, ([entry]) => {
   if (entry?.isIntersecting && !chat.error && !isMenuCollapsed.value) void chat.loadMore()

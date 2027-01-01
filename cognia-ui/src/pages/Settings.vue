@@ -36,7 +36,7 @@
     <section v-if="supportsAgent" class="flex w-full max-w-lg flex-col gap-2">
       <h3 class="text-lg font-bold">Agent</h3>
       <SettingRow v-if="mobile && userStore.hasPermission('chat:use')" link label="手机控制"
-        :description="mobile.current?.phase === 'active' ? '手机已连接，点击管理授权。' : '扫码连接电脑，在手机上下发和跟踪任务。'" @click="mobile.open = true" />
+        :description="mobile.current?.phase === 'active' ? '手机已连接，点击管理授权。' : '扫码连接电脑，跟踪和下发所有工作空间的任务。'" @click="mobile.open = true" />
       <SettingRow label="默认权限" description="应用于此设备上的新对话，可在研究模式中单独调整。">
         <AgentPermissionMenu defaults />
       </SettingRow>

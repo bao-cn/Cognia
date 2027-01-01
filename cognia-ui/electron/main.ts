@@ -18,7 +18,8 @@ import { pluginTask } from './mcp-task'
 import type { PluginAction } from '../src/lib/plugin-catalog'
 import { desktopSession, secureStorageAvailable } from './desktop-session'
 import { rendererTrust } from './renderer-trust'
-import { MobileLink, mobileAddresses, type MobileResponse } from './mobile-link'
+import { mobileGrant } from './mobile-grant'
+import { MobileLink, localApi, mobileAddresses, type MobileResponse } from './mobile-link'
 import defaults from '../../src/main/resources/prompts/agent.json' with { type: 'json' }
 import { officeRuntime } from './office'
 import { prepareCommand } from './command'
@@ -90,7 +91,7 @@ function registry(account:string) {
 }
 
 function stopAll() {
-  disconnectMobile()
+  disconnectMobile(false)
   for (const controller of configuring.values()) controller.abort()
   configuring.clear()
   for (const store of registries.values()) store.dispose()
@@ -113,27 +114,20 @@ function sender(event: IpcMainInvokeEvent) {
 }
 
 const login = desktopSession(api)
+const grant = mobileGrant(api)
 let mobile: MobileLink | undefined
 let mobileGeneration = 0
 const replies = new Map<string, (value: MobileResponse) => void>()
-function disconnectMobile() {
+function disconnectMobile(revoke = true) {
   mobileGeneration++
-  mobile?.close()
+  mobile?.close(revoke)
   mobile = undefined
 }
 ipcMain.handle('mobile:addresses', event => {
   sender(event)
   return mobileAddresses(api)
 })
-ipcMain.handle('mobile:open', async (event, address: string, account: string, workspaceId: string, token: string) => {
-  const win = sender(event)
-  if (mobile || !mobileAddresses(api).some(item => item.address === address)) throw new Error('请选择可用的局域网地址')
-  const generation = ++mobileGeneration
-  const policy = await desktopPolicy(token)
-  if (policy.account !== account) throw new Error('登录账户已变更')
-  const { entries } = await workspace(account, api.href, 'get')
-  if (!entries.some(e => e.id === workspaceId && !e.archived)) throw new Error('工作空间不可用')
-  if (generation !== mobileGeneration || sender(event) !== win) return
+function attachMobile(win: BrowserWindow, persistent: boolean) {
   const link = new MobileLink((state, message) => new Promise((resolve, reject) => {
     const key = randomUUID()
     const timeout = setTimeout(() => { replies.delete(key); reject(new Error('客户端未响应')) }, 12000)
@@ -146,15 +140,49 @@ ipcMain.handle('mobile:open', async (event, address: string, account: string, wo
       for (const reply of replies.values()) reply({ error: '配对已结束' })
     }
     if (!win.isDestroyed()) win.webContents.send('mobile:status', state)
-  }, api, (url, options) => net.fetch(String(url), options))
+  }, api, localApi(api) ? fetch : (url, options) => net.fetch(String(url), options), persistent ? grant : undefined)
   mobile = link
-  try { await link.open(address, account, workspaceId, token) }
+  return link
+}
+
+ipcMain.handle('mobile:resume', async (event, account: string, token: string) => {
+  const win = sender(event)
+  const generation = mobileGeneration
+  const saved = mobile ? undefined : await grant.load(account)
+  if (!saved && !mobile) return
+  const policy = await desktopPolicy(token)
+  if (generation !== mobileGeneration || sender(event) !== win || policy.account !== account) return
+  if (!mobile && saved) attachMobile(win, true).restore(saved)
+  await mobile?.reconnect(account, token)
+})
+ipcMain.handle('mobile:open', async (event, account: string, token: string) => {
+  const win = sender(event)
+  const addresses = mobileAddresses(api).map(item => item.address)
+  if (mobile || !addresses.length) throw new Error('请检查网络或先断开已有连接')
+  const generation = ++mobileGeneration
+  const policy = await desktopPolicy(token)
+  if (policy.account !== account) throw new Error('登录账户已变更')
+  const { entries } = await workspace(account, api.href, 'get')
+  if (!entries.some(e => !e.archived)) throw new Error('工作空间不可用')
+  const persistent = await secureStorageAvailable().catch(() => false)
+  if (generation !== mobileGeneration || sender(event) !== win) return
+  const link = attachMobile(win, persistent)
+  try { await link.open(addresses, account, token) }
   catch (error) { link.close(); throw error }
   if (mobile !== link) link.close()
 })
+ipcMain.on('mobile:event', (event, id: string, data: string) => {
+  if (event.sender === mainWindow?.webContents && event.senderFrame === mainWindow.webContents.mainFrame)
+    void mobile?.push(id, data)
+})
+ipcMain.handle('mobile:file', async (event, account: string, id: string) => {
+  sender(event)
+  if (!mobile) throw new Error('手机连接已断开')
+  return (await downloadData(id, account)).data
+})
 ipcMain.handle('mobile:approve', (event, id: string) => {
   sender(event)
-  mobile?.approve(id)
+  return mobile?.approve(id)
 })
 ipcMain.handle('mobile:close', event => {
   sender(event)
@@ -172,10 +200,11 @@ ipcMain.handle('session:restore', event => {
   sender(event)
   return login.restore()
 })
-ipcMain.handle('session:forget', event => {
+ipcMain.handle('session:forget', async event => {
   sender(event)
+  disconnectMobile()
   stopAll()
-  return login.forget()
+  try { grant.remove() } finally { await login.forget() }
 })
 
 function noticeLabel(value: string, limit: number) {

@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { IconDeviceMobile } from '@tabler/icons-vue'
-import { mobileBridge, useMobile } from '@/stores/mobile'
-import { useUserStore } from '@/stores/user'
 import NavHistory from '@/components/NavHistory.vue'
 import NavWorkspace from '@/components/NavWorkspace.vue'
 import { supportsAgent } from '@/api/desktop-agent'
@@ -20,8 +17,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { defineEmits, defineProps } from 'vue'
 
-const mobile = mobileBridge ? useMobile() : undefined
-const user = useUserStore()
 const emit = defineEmits<{
   'newChat': []
   'temporaryChat': []
@@ -80,10 +75,6 @@ defineProps({
       <NavHistory v-if="!isAdmin" @new="emit('newChat')" />
     </SidebarContent>
     <SidebarFooter>
-      <SidebarMenuButton v-if="mobile && user.hasPermission('chat:use')" @click="mobile.open = true">
-        <IconDeviceMobile />手机控制
-        <span v-if="mobile.current?.phase === 'active'" class="ms-auto text-xs text-emerald-600">已连接</span>
-      </SidebarMenuButton>
       <NavUser />
     </SidebarFooter>
   </Sidebar>

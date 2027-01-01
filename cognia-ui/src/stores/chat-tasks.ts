@@ -5,10 +5,10 @@ import { toast } from 'vue-sonner'
 import { chatApi, type ChatStreamPayload, type CitationSource } from '@/api/chat'
 import { agentStream, notifyAgent, onOpenTask, type AgentTurn, type Download } from '@/api/desktop-agent'
 import { finishStep, type AgentStep, type ToolStep } from '@/components/agent-steps'
-import { readableError } from '@/lib/agent-history'
+import { readableError, restoreSteps, restoreTimeline } from '@/lib/agent-history'
 import { plainDraft, type ComposerDraft } from '@/lib/inline-skills'
 import type { Timeline } from '@/lib/trace-timeline'
-import type { ChatMessageMetrics } from '@/types/api'
+import type { ChatConversation, ChatConversationDetail, ChatMessageMetrics } from '@/types/api'
 import type { AgentProgress } from '../../electron/agent'
 import { restrictMode, type ApprovalMode, type ApprovalRequest } from '../../electron/policy'
 import { useAgentPermissions } from './agent-permissions'
@@ -34,6 +34,36 @@ export interface ChatMessage {
   favorited?: boolean
   feedback?: 'LIKE' | 'DISLIKE' | null
   traceId?: string
+}
+
+// Restored messages keep the same IDs and rich metadata when a phone resumes a desktop chat.
+export function restoreMessages(detail: ChatConversationDetail, downloads: Map<string, Download[]>): ChatMessage[] {
+  return detail.messages.map((message, index) => ({
+    // Scope ids to the conversation so Vue and the message scroller never
+    // reuse DOM/component instances from the previously opened chat.
+    id: `${detail.id}-${message.role}-${index}`,
+    serverId: message.id,
+    metrics: message.metrics,
+    timeline: message.metrics?.execution
+      ? restoreTimeline(message.metrics.execution, detail.messages[index - 1]?.content || '研究任务') : undefined,
+    downloads: message.id ? downloads.get(String(message.id)) : undefined,
+    favorited: message.favorited,
+    feedback: message.feedback ?? null,
+    role: message.role,
+    parts: message.role === 'assistant'
+      ? [
+          ...restoreSteps(message.metrics?.execution),
+          ...(message.reasoning ? [{ type: 'reasoning' as const, text: message.reasoning, state: 'done' as const }] : []),
+          ...(message.content ? [{ type: 'text' as const, text: message.content }] : []),
+        ]
+      : [{ type: 'text' as const, text: message.content }],
+    citations: message.citations ?? [],
+    attachments: (message.attachments ?? []).map(attachment => ({
+      name: attachment.name,
+      kind: attachment.type,
+      url: attachment.url,
+    })),
+  }))
 }
 
 export function getMessageText(message: ChatMessage) {
@@ -120,6 +150,23 @@ export const useChatTasks = defineStore('chat-tasks', () => {
   function find(id: string | null, temporary = false) {
     return [...running].find(task => task.account === spaces.account &&
       (temporary ? task.temporary : !!id && task.id === id))
+  }
+  // Overlay running conversations while the API is still returning a previous
+  // page. Keep the server's pinned order and pagination offsets intact.
+  function withRunning(items: ChatConversation[], workspaceId?: string) {
+    const active = new Map<string, ChatConversation>()
+    for (const task of running) {
+      const space = task.payload.workspaceId ?? task.workspaceId
+      if (!task.id || task.temporary || task.account !== spaces.account || (workspaceId && space !== workspaceId)) continue
+      const existing = items.find(item => String(item.id) === task.id)
+      if (!existing?.pinned) active.set(task.id, existing ?? { id: task.id, workspaceId: space, title: task.title })
+    }
+    if (!active.size) return items
+    return [
+      ...items.filter(item => item.pinned),
+      ...[...active.values()].reverse(),
+      ...items.filter(item => !item.pinned && !active.has(String(item.id))),
+    ]
   }
   function inWorkspace(id: string) {
     return [...running].some(t => t.account === spaces.account && (t.workspaceId === id || t.payload.workspaceId === id))
@@ -211,9 +258,12 @@ export const useChatTasks = defineStore('chat-tasks', () => {
       const stream = task.agent ? agentStream : chatApi.stream
       await stream(payload, {
         onStart(data) {
-          if (controller.signal.aborted || task.temporary || !data.conversationId || task.id) return
-          task.id = String(data.conversationId)
-          payload.conversationId = task.id
+          if (controller.signal.aborted || task.temporary || task.account !== spaces.account) return
+          if (!task.id && data.conversationId) {
+            task.id = String(data.conversationId)
+            payload.conversationId = task.id
+          }
+          if (!task.id) return
           void chat.loadConversations()
         },
         onCache: (cache) => { assistant.metrics = { ...assistant.metrics, cache } },
@@ -316,5 +366,5 @@ export const useChatTasks = defineStore('chat-tasks', () => {
       }
     }
   }
-  return { running, find, inWorkspace, start, stop, decide, workspaceActivity, markRead, temporaryResult, takeTemporaryResult }
+  return { running, find, withRunning, inWorkspace, start, stop, decide, workspaceActivity, markRead, temporaryResult, takeTemporaryResult }
 })

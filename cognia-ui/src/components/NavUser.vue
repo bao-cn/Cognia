@@ -6,6 +6,7 @@ import {
   IconLogout,
   IconBookmark,
   IconSettings,
+  IconDeviceMobile,
   IconDashboard,
   IconDownload,
   IconArrowUpRight,
@@ -34,11 +35,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { mobileBridge, useMobile } from '@/stores/mobile'
 import { useUserStore } from '@/stores/user'
 import { isElectronClient } from '@/lib/client-env'
 
 const router = useRouter()
 const userStore = useUserStore()
+const mobile = mobileBridge ? useMobile() : undefined
 const { isMobile } = useSidebar()
 const isElectron = isElectronClient()
 
@@ -68,7 +71,7 @@ async function handleLogout(): Promise<void> {
     <SidebarMenuItem>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <SidebarMenuButton size="lg"
+          <SidebarMenuButton size="lg" aria-label="用户菜单"
             class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
             <Avatar class="h-8 w-8 rounded-lg">
               <AvatarImage :src="avatar" :alt="displayName" />
@@ -126,6 +129,11 @@ async function handleLogout(): Promise<void> {
               帮助
             </DropdownMenuItem>
              -->
+            <DropdownMenuItem v-if="mobile && userStore.hasPermission('chat:use')" @select="mobile.open = true">
+              <IconDeviceMobile />
+              手机控制
+              <span v-if="mobile.current?.phase === 'active'" class="ms-auto text-xs text-emerald-600">已连接</span>
+            </DropdownMenuItem>
             <DropdownMenuItem @click="router.push('/settings')">
               <IconSettings />
               设置

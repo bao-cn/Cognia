@@ -137,6 +137,10 @@ export const chatApi = {
     return http.get<ChatConversationDetail>(`/chat/conversations/${id}`)
   },
 
+  renameConversation(id: string, title: string) {
+    return http.put<void>(`/chat/conversations/${id}/title`, { title })
+  },
+
   moveConversation(id: string, workspaceId: string) {
     return http.put<void>(`/chat/conversations/${id}/workspace`, { workspaceId })
   },

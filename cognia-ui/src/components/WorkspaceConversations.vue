@@ -3,6 +3,7 @@ import { watch, ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import type { WorkspacePreview } from '@/api/chat'
 import { IconChevronDown } from '@tabler/icons-vue'
+import { useChatTasks } from '@/stores/chat-tasks'
 import { useChatStore, useConversationPage } from '@/stores/chat'
 import { SidebarMenu } from '@/components/ui/sidebar'
 import ConversationRow from './ConversationRow.vue'
@@ -13,7 +14,10 @@ const chat = useChatStore()
 const { items, loading, error, load } = useConversationPage(false, props.workspaceId)
 const list = ref<HTMLElement>()
 const showAll = ref(false)
-const visible = computed(() => showAll.value && items.value.length ? items.value : props.preview)
+const tasks = useChatTasks()
+const visible = computed(() => tasks.withRunning(
+  showAll.value && items.value.length ? items.value : props.preview, props.workspaceId,
+))
 const hasMore = computed(() => props.preview[0]?.more || showAll.value)
 watch(() => props.expanded, value => {
   if (!value) showAll.value = false
@@ -28,7 +32,7 @@ watch([showAll, () => chat.revision], ([all]) => {
 const inView = ref(new Set<string>())
 const visibleIds = computed(() => {
   if (!props.expanded) return new Set<string>()
-  return showAll.value ? inView.value : new Set(props.preview.map(item => String(item.id)))
+  return showAll.value ? inView.value : new Set(visible.value.map(item => String(item.id)))
 })
 watch(items, chat.indexUnread)
 watch([list, visible, showAll, () => props.expanded], ([root, , all, expanded], _, cleanup) => {

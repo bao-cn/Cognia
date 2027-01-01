@@ -28,7 +28,11 @@ async function render(): Promise<void> {
   const qr = factory(0, 'M')
   qr.addData(props.value)
   qr.make()
-  host.value.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
+  // Keep an integer module pitch and a four-module quiet zone on every side.
+  const cells = qr.getModuleCount()
+  const pitch = Math.max(1, Math.floor(props.size / (cells + 8)))
+  host.value.style.padding = ((props.size - cells * pitch) / 2) + 'px'
+  host.value.innerHTML = qr.createSvgTag({ cellSize: pitch, margin: 0, scalable: true })
 }
 
 onMounted(render)
@@ -41,6 +45,7 @@ watch(() => props.value, render)
 
 <style scoped>
 .qr-host :deep(svg) {
+  shape-rendering: crispEdges;
   display: block;
   width: 100%;
   height: 100%;
