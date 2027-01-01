@@ -6,7 +6,7 @@
   <p><strong>A self-hosted RAG knowledge base for teams that need their data to stay home.</strong></p>
 
   <p>
-    <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Preview" src="https://img.shields.io/badge/status-preview-6ea8fe"></a>
+    <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Beta" src="https://img.shields.io/badge/status-beta-6ea8fe"></a>
     <a href="https://openjdk.org/projects/jdk/21/"><img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange"></a>
     <a href="https://spring.io/projects/spring-boot"><img alt="Spring Boot 4.1" src="https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F"></a>
     <a href="https://vuejs.org/"><img alt="Vue 3.5" src="https://img.shields.io/badge/Vue-3.5-42B883"></a>
@@ -18,13 +18,25 @@
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a></p>
 </div>
 
-> **Preview status.** Cognia is under active development. APIs, data structures and migration details may still change between releases.
+> **Beta status.** Cognia 0.1.0-beta.1 is an early public beta. APIs, data structures and migration details may still change between releases. Desktop packages are unsigned; see the [beta release guide](docs/beta-release.md) and [desktop notes](cognia-ui/DESKTOP.md) before upgrading.
 
 ## Description
 
 Cognia combines channel-based document management, retrieval-augmented generation, model providers, team collaboration and an operations console in one self-hosted system. Documents, vectors, model credentials, object storage, SMTP, retrieval settings and prompts are managed from the admin console; secrets are encrypted before being written to the database.
 
 It is built for universities, student teams, startups and small engineering organizations that need **data residency, replaceable models and knowledge isolated by team or project** — without stitching together five different SaaS products.
+
+## Clients and integrations
+
+Cognia is more than a browser tab. The same account, permissions and channels follow you across clients:
+
+- **Web** — the full workspace: channels, retrieval, issues, console and administration.
+- **Desktop** — Windows, macOS and Linux builds with a local workspace, local skills, verifiable file cards and encrypted device sessions. Desktop builds are produced by the manual release workflow and are currently unsigned.
+- **Mobile control** — Android and iOS companion built with Flutter. Scan a QR code from the desktop app to send tasks, follow progress and approve risky operations. The phone does not store model credentials or need a separate login; the desktop app must stay running.
+- **MCP server** — expose channels, subscriptions and file uploads to MCP clients such as Claude or Cursor through OAuth with PKCE. Administrators manage OAuth clients, consent and grants in the console; no Cognia password or JWT is shared with the client.
+- **Group bots** — Feishu, DingTalk and QQ bots answer inside a fixed set of bound channels, with optional member-to-account binding and per-channel permissions.
+
+See [Mobile control](cognia-mobile/README.md), [MCP server](docs/MCP.md) and [Group bots](docs/BOTS.md) for setup and security details.
 
 ## Quick start
 
@@ -120,6 +132,7 @@ The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhos
 ### Knowledge spaces
 
 - Personal and team channels with public/private visibility, roles, subscriptions and notifications.
+- Channel **issues (议题)** with labels, assignees, Markdown comments, quote replies, @mentions, open/close state and email notifications.
 - Multi-level folders, channel archive, pinning, URL-addressable folder paths and a grid/list file manager.
 - `README.md` is rendered as channel documentation; `AGENT.md` is injected into the channel's assistant context. Neither is vectorized, and `assets/` images are resolved automatically.
 - PDF, DOCX, XLSX, PPTX, Markdown, TXT, HTML, CSV and JSON ingestion; page-level OCR, optional image captions, structure-aware chunking and hybrid text/image vector retrieval. See [ingestion notes (Chinese)](docs/document-ingestion.md).
@@ -130,6 +143,7 @@ The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhos
 - PostgreSQL + pgvector, HNSW indexing and permission-aware retrieval across channels.
 - Keyword recall as a complement to vector search; reranker failures are surfaced in traces instead of being reported as success.
 - SSE streaming, reasoning output, function calling, `web_search` / `web_fetch`, inline citations and source previews.
+- Markdown rendering with Mermaid diagrams, syntax-highlighted code and CJK-friendly emphasis handling.
 - Channel mentions, temporary chats, archives, fork/regenerate/edit-and-resend and message-level feedback.
 - Context-window management, compression thresholds, semantic cache and retrieval cache, with cache hit rate and context usage shown in the composer.
 
@@ -147,7 +161,8 @@ The app runs at <http://localhost:5173>; Vite proxies `/api` to `http://localhos
 - Audit log, scheduled tasks, online SSE notifications and offline inbox replay.
 - Dashboard for queue depth, failures, embedding health, retrieval latency, token usage and cache hit rate.
 - SMTP configuration, editable mail templates and test delivery; channel and issue notifications fan out to email and in-app inbox.
-- TOTP two-factor authentication, OAuth/OIDC providers, registration controls, Turnstile and granular role permissions.
+- Email-verification password reset, TOTP two-factor authentication, OAuth/OIDC providers, account linking, device sessions, registration controls, Turnstile and granular role permissions.
+- Team join requests, channel admin roles and self-hosted configuration for object storage, mail, models, retrieval and prompts.
 
 ### Memory
 
@@ -161,8 +176,10 @@ Opt in under **Settings → Memory**. Switching memory off retains saved notes a
 
 ```mermaid
 flowchart LR
-    U[Web app / desktop] -->|REST + SSE| V[Vue 3]
-    V -->|/api/v1| A[Spring Boot]
+    W[Web / Electron desktop] -->|REST + SSE| A[Spring Boot]
+    M[Mobile companion] -->|encrypted relay| A
+    X[MCP clients] -->|OAuth + Streamable HTTP| A
+    B[Feishu / DingTalk / QQ] -->|webhook callbacks| A
     A --> P[(PostgreSQL + pgvector)]
     A --> R[(Redis)]
     A --> S[(S3 object storage)]
@@ -175,6 +192,7 @@ flowchart LR
 ```
 
 The backend is split into `system`, `rag`, `security` and `common` packages. The app lives in `cognia-ui` (Vue 3, Vite, Tailwind CSS, shadcn-vue). The public marketing site lives in `cognia-web` (Next.js, static export).
+The Flutter companion lives in `cognia-mobile`; MCP OAuth and mobile relay endpoints are part of the Spring Boot backend.
 
 ## Screenshots
 
@@ -233,6 +251,7 @@ src/main/java/bao/gabriel/cognia/
 src/main/resources/db/releases    Flyway database migrations
 cognia-ui/                         Vue 3 app and desktop packaging
 cognia-web/                        Next.js marketing site (static export)
+cognia-mobile/                     Flutter app for Android and iOS
 docs/                              API reference and screenshots
 docker-compose.yml                 local / single-host deployment
 ```
@@ -244,6 +263,7 @@ docker-compose.yml                 local / single-host deployment
 ./mvnw test                                     # backend tests
 cd cognia-ui && pnpm build                      # type-check + frontend build
 cd cognia-web && npm install && npm run build   # marketing site -> out/
+cd cognia-mobile && flutter analyze && flutter test  # Flutter companion
 ```
 
 Desktop packaging:
@@ -253,6 +273,8 @@ cd cognia-ui
 pnpm dist:desktop
 ```
 
+The manual `Cognia Beta 0.1.0` workflow also builds Android APKs, an unsigned iOS IPA and the backend JAR, then publishes a GitHub pre-release with `SHA256SUMS.txt`. See [docs/beta-release.md](docs/beta-release.md).
+
 License and third-party notices are bundled with the desktop build.
 
 ## Security
@@ -261,7 +283,9 @@ License and third-party notices are bundled with the desktop build.
 - Keep `.env`, model API keys, object-storage credentials and access tokens out of Git.
 - Restrict upload types, file size, recycle-bin retention and team permissions in the console.
 - Put HTTPS and authentication in front of public deployments; avoid exposing PostgreSQL, Redis and object-storage ports directly.
-- OAuth, OIDC and two-factor authentication are opt-in and stay hidden until configured.
+- OAuth, OIDC, MCP OAuth and two-factor authentication are opt-in and stay hidden until configured.
+- Mobile pairing uses a short-lived QR credential and an encrypted relay; do not publish an unencrypted backend port to the public internet.
+- Bot webhooks and MCP endpoints should sit behind a reverse proxy with body-size limits and request-rate controls.
 
 ## Contributing
 
@@ -274,6 +298,8 @@ Cognia is built on the work of these open-source projects:
 - [Spring Boot](https://spring.io/projects/spring-boot) — backend framework
 - [Vue.js](https://vuejs.org/) and [shadcn-vue](https://www.shadcn-vue.com/) — application UI
 - [Next.js](https://nextjs.org/) and [Tailwind CSS](https://tailwindcss.com/) — marketing site
+- [Electron](https://www.electronjs.org/) — desktop shell
+- [Flutter](https://flutter.dev/) and [shadcn_flutter](https://pub.dev/packages/shadcn_flutter) — mobile companion
 - [PostgreSQL](https://www.postgresql.org/) and [pgvector](https://github.com/pgvector/pgvector) — relational storage and vector search
 - S3-compatible object storage for self-hosted deployments
 - [Ollama](https://ollama.com/) — local model runtime

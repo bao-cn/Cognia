@@ -6,7 +6,7 @@
   <p><strong>面向需要把数据留在自己服务器上的团队，提供自托管 RAG 知识库。</strong></p>
 
   <p>
-    <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Preview" src="https://img.shields.io/badge/status-preview-6ea8fe"></a>
+    <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Beta" src="https://img.shields.io/badge/status-beta-6ea8fe"></a>
     <a href="https://openjdk.org/projects/jdk/21/"><img alt="Java 21" src="https://img.shields.io/badge/Java-21-orange"></a>
     <a href="https://spring.io/projects/spring-boot"><img alt="Spring Boot 4.1" src="https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F"></a>
     <a href="https://vuejs.org/"><img alt="Vue 3.5" src="https://img.shields.io/badge/Vue-3.5-42B883"></a>
@@ -18,13 +18,25 @@
   <p><a href="README.md">English</a> · <strong>简体中文</strong></p>
 </div>
 
-> **预览版状态。** Cognia 仍在快速迭代，接口、数据结构与迁移细节可能随版本变化。
+> **Beta 状态。** Cognia 0.1.0-beta.1 是首次公开测试版本，接口、数据结构与迁移细节仍可能随版本变化。桌面包尚未签名，升级前请阅读 [Beta 发布说明](docs/beta-release.md) 与 [桌面端说明](cognia-ui/DESKTOP.md)。
 
 ## 简介
 
 Cognia 把频道化文档、检索增强生成、模型接入、团队协作和运维后台整合为一个可自托管的系统。文档、向量、模型密钥、对象存储、SMTP、检索参数和提示词都在控制台维护，敏感密钥加密后存入数据库。
 
 它适合需要 **数据不出域、模型可替换、知识按团队或项目隔离** 的场景：高校课题组、学生团队、初创公司与小型研发组织，不必再把五个 SaaS 拼成一套系统。
+
+## 客户端与接入
+
+Cognia 不只是一个浏览器页面。同一个账号、权限与频道会跟随你进入不同客户端：
+
+- **网页端**：完整工作台，包含频道、检索、议题、控制台与系统管理。
+- **桌面端**：支持 Windows、macOS 与 Linux，提供本地工作空间、本地 Skills、可校验的文件卡片和加密设备会话。桌面包由手动发布工作流构建，目前尚未签名或公证。
+- **手机控制**：使用 Flutter 构建的 Android 与 iOS 客户端。手机扫描桌面端二维码后，可以下发任务、查看进度并审批高风险操作。手机不保存模型密钥，也不需要单独登录；桌面端需要保持运行。
+- **MCP Server**：通过 OAuth 与 PKCE 向 Claude、Cursor 等 MCP 客户端开放频道、订阅和文件上传。管理员在控制台维护 OAuth 应用、用户同意与授权记录，客户端无需共享 Cognia 密码或 JWT。
+- **群机器人**：飞书、钉钉与 QQ 机器人只在预先绑定的频道范围内检索问答，可选启用群成员与系统账号绑定及频道权限校验。
+
+手机端、MCP 与群机器人的配置和安全说明见 [手机控制](cognia-mobile/README.md)、[MCP 接入](docs/MCP.md) 与 [群机器人](docs/BOTS.md)。
 
 ## 快速开始
 
@@ -120,6 +132,7 @@ pnpm dev
 ### 知识空间
 
 - 个人频道与团队频道，支持公开/私密、成员角色、订阅与通知。
+- 频道 **议题**：标签、指派人、Markdown 评论、引用回复、@ 提及、打开/关闭状态与邮件通知。
 - 多级文件夹、频道归档、置顶、可寻址的文件夹 URL，以及网格/列表文件管理器。
 - `README.md` 作为频道说明渲染，`AGENT.md` 注入频道助手上下文；二者不参与向量化，`assets/` 图片按相对路径解析。
 - 支持 PDF、DOCX、XLSX、PPTX、Markdown、TXT、HTML、CSV、JSON；支持逐页 OCR、图片描述、结构优先分片和可选的图文双路向量检索，详见[文档解析与检索](docs/document-ingestion.md)。
@@ -130,6 +143,7 @@ pnpm dev
 - PostgreSQL + pgvector，HNSW 索引，检索时按频道权限过滤。
 - 关键词召回作为向量检索的补充；重排失败会写入 Trace，不会伪装成成功。
 - SSE 流式输出、思考过程、Function Calling、`web_search` / `web_fetch`、行内引用与原文预览。
+- Markdown 支持 Mermaid 图表、代码高亮与中文友好的加粗、斜体解析。
 - 频道 `@` 提及、临时对话、归档、分叉、重新生成、编辑重发与消息级反馈。
 - 上下文窗口管理、压缩阈值、语义缓存与检索缓存；输入框下方展示缓存命中率与上下文占用。
 
@@ -146,8 +160,9 @@ pnpm dev
 - 质量评估：按时间/反馈类型筛选点赞与点踩，查看 Query、上下文、回答、检索与工具调用 Trace。
 - 审计日志、计划任务、SSE 在线通知与离线未读消息补发。
 - 看板展示队列深度、失败率、Embedding 健康度、检索延迟、Token 消耗与缓存命中率。
-- SMTP 配置、可编辑邮件模板与测试发信；频道与工单通知同时发送到邮箱和站内信。
-- TOTP 两步验证、OAuth/OIDC、注册控制、Turnstile 与细粒度角色权限。
+- SMTP 配置、可编辑邮件模板与测试发信；频道与议题通知同时发送到邮箱和站内信。
+- 邮箱验证码找回密码、TOTP 两步验证、OAuth/OIDC、账号绑定、设备会话、注册控制、Turnstile 与细粒度角色权限。
+- 团队加入申请、频道管理员角色，以及对象存储、邮件、模型、检索与提示词的全后台自托管配置。
 
 ### 记忆
 
@@ -161,8 +176,10 @@ pnpm dev
 
 ```mermaid
 flowchart LR
-    U[Web 应用 / 桌面端] -->|REST + SSE| V[Vue 3]
-    V -->|/api/v1| A[Spring Boot]
+    W[网页 / Electron 桌面端] -->|REST + SSE| A[Spring Boot]
+    M[手机控制端] -->|加密中继| A
+    X[MCP 客户端] -->|OAuth + Streamable HTTP| A
+    B[飞书 / 钉钉 / QQ] -->|Webhook 回调| A
     A --> P[(PostgreSQL + pgvector)]
     A --> R[(Redis)]
     A --> S[(S3 object storage)]
@@ -174,7 +191,7 @@ flowchart LR
     A -->|web_search / web_fetch| T[联网工具]
 ```
 
-后端按 `system`、`rag`、`security`、`common` 分包。应用位于 `cognia-ui`（Vue 3、Vite、Tailwind CSS、shadcn-vue），产品宣传页位于 `cognia-web`（Next.js 静态导出）。
+后端按 `system`、`rag`、`security`、`common` 分包。应用位于 `cognia-ui`（Vue 3、Vite、Tailwind CSS、shadcn-vue），产品宣传页位于 `cognia-web`（Next.js 静态导出），手机端位于 `cognia-mobile`（Flutter）。MCP OAuth 与手机中继端点同样由 Spring Boot 提供服务。
 
 ## 界面截图
 
@@ -232,6 +249,7 @@ src/main/java/bao/gabriel/cognia/
 src/main/resources/db/releases    Flyway 数据库迁移
 cognia-ui/                         Vue 3 应用与桌面端打包
 cognia-web/                        Next.js 产品宣传页（静态导出）
+cognia-mobile/                     Flutter Android / iOS 客户端
 docs/                              API 参考与截图
 docker-compose.yml                 本地 / 单机部署
 ```
@@ -243,6 +261,7 @@ docker-compose.yml                 本地 / 单机部署
 ./mvnw test                                     # 后端测试
 cd cognia-ui && pnpm build                      # 类型检查 + 前端构建
 cd cognia-web && npm install && npm run build   # 宣传页静态导出到 out/
+cd cognia-mobile && flutter analyze && flutter test  # Flutter 手机端
 ```
 
 桌面端打包：
@@ -252,6 +271,8 @@ cd cognia-ui
 pnpm dist:desktop
 ```
 
+手动触发 `Cognia Beta 0.1.0` 工作流还会构建 Android APK、未签名 iOS IPA 与后端 JAR，并发布带 `SHA256SUMS.txt` 的 GitHub Pre-release，详见 [Beta 发布说明](docs/beta-release.md)。
+
 许可证与第三方声明会随桌面端构建一起分发。
 
 ## 安全说明
@@ -260,7 +281,9 @@ pnpm dist:desktop
 - 不要提交 `.env`、模型 API Key、对象存储凭据或访问令牌。
 - 在控制台收紧上传类型、文件大小、回收站留存期与团队权限。
 - 公网部署请在应用前增加 HTTPS 与认证，避免直接暴露 PostgreSQL、Redis、对象存储端口。
-- OAuth、OIDC 与两步验证默认按需开启，未配置时不会暴露入口。
+- OAuth、OIDC、MCP OAuth 与两步验证默认按需开启，未配置时不会暴露入口。
+- 手机配对使用短时二维码凭据与加密中继；不要把未启用 TLS 的后端端口发布到公网。
+- 机器人 Webhook 与 MCP 端点应放在反向代理之后，并限制请求体大小与访问频率。
 
 ## 贡献
 
@@ -273,6 +296,8 @@ Cognia 建立在以下开源项目之上：
 - [Spring Boot](https://spring.io/projects/spring-boot) — 后端框架
 - [Vue.js](https://vuejs.org/) 与 [shadcn-vue](https://www.shadcn-vue.com/) — 应用界面
 - [Next.js](https://nextjs.org/) 与 [Tailwind CSS](https://tailwindcss.com/) — 产品宣传页
+- [Electron](https://www.electronjs.org/) — 桌面端外壳
+- [Flutter](https://flutter.dev/) 与 [shadcn_flutter](https://pub.dev/packages/shadcn_flutter) — 手机客户端
 - [PostgreSQL](https://www.postgresql.org/) 与 [pgvector](https://github.com/pgvector/pgvector) — 关系存储与向量检索
 - 自托管部署使用 S3 兼容对象存储
 - [Ollama](https://ollama.com/) — 本地模型运行时
