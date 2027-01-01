@@ -411,7 +411,21 @@ def verify_content(doc, kind, args, titles):
                         raise ValueError(f"工作表 {sheet.Name} 第 {i + 1} 行复核失败")
 
 
-def run(args):
+def retryable(error):
+    # A Windows UNO bridge can be disposed while LibreOffice is shutting down.
+    # The operation is retried once with a fresh process and private profile.
+    if type(error).__name__ in {
+        "DisposedException",
+        "NoConnectException",
+        "ConnectionSetupException",
+        "BootstrapException",
+    }:
+        return True
+    message = str(error).lower()
+    return any(marker in message for marker in ("disposed", "bridge", "提前退出", "uno 连接"))
+
+
+def run_once(args):
     folder = Path.cwd()
     operation = args["operation"]
     kind = next(k for k, (_, formats) in FORMATS.items() if args["extension"] in formats)
@@ -462,6 +476,19 @@ def run(args):
             return dict(verified=True, **after)
         finally:
             saved.close(True)
+
+
+def run(args):
+    for attempt in range(2):
+        try:
+            return run_once(args)
+        except Exception as error:
+            if attempt or not retryable(error):
+                raise
+            fmt = args.get("format")
+            if isinstance(fmt, str):
+                (Path.cwd() / ("output" + fmt)).unlink(missing_ok=True)
+            time.sleep(0.5)
 
 
 if __name__ == "__main__":

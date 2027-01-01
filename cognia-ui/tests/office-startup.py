@@ -45,3 +45,30 @@ with patch.dict(os.environ, COGNIA_SOFFICE="test"), patch.object(office.subproce
     else:
         raise AssertionError("UNO export failure was swallowed")
     process.wait.assert_called_once()
+
+
+class DisposedException(Exception):
+    pass
+
+
+calls = []
+
+
+def flaky_once(args):
+    calls.append(args)
+    if len(calls) == 1:
+        raise DisposedException("Binary URP bridge disposed during call")
+    return {"ok": True}
+
+
+with patch.object(office, "run_once", flaky_once), patch.object(office.time, "sleep"):
+    assert office.run({"operation": "office_read", "extension": ".docx", "format": ".docx"}) == {"ok": True}
+    assert len(calls) == 2
+
+with patch.object(office, "run_once", side_effect=ValueError("invalid request")):
+    try:
+        office.run({"operation": "office_read", "extension": ".docx", "format": ".docx"})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Validation errors must not be retried")
