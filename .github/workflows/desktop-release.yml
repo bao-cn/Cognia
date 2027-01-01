@@ -58,6 +58,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test tests/agent.test.mjs tests/mobile-link.test.mjs
       - run: pnpm dist:desktop --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+      - if: matrix.platform == 'linux'
+        name: Verify Linux distributables
+        run: |
+          test -s "$(find release -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -s "$(find release -maxdepth 1 -name '*.deb' -print -quit)"
+          test -s "$(find release -maxdepth 1 -name '*.rpm' -print -quit)"
       - uses: actions/upload-artifact@v4
         with:
           name: beta-${{ matrix.platform }}-${{ matrix.arch }}
@@ -187,6 +193,7 @@ jobs:
           printf '%s\n\n' 'Cognia 首次公开测试版。请配套部署同版本后端，手机端扫码接入。' \
             "桌面端 API 配置：${DESKTOP_API:-http://localhost:8080/api/v1}" \
             'localhost 模式需要手机和电脑在同一局域网。公网连接需要 HTTPS。' \
+            'Linux：AppImage 为单文件可执行包，使用前 chmod +x；若系统未安装 FUSE2，可加 --appimage-extract-and-run 运行。' \
             'iOS 是未签名的 arm64 设备包，需自行签名。带 testkey 的 Android 包仅供测试，跨构建升级需卸载重装。桌面安装包尚未签名或公证。' > ../notes.md
           gh release create "v$VERSION" Cognia-* SHA256SUMS.txt --target "$GITHUB_SHA" \
             --title 'Beta 0.1.0' --notes-file ../notes.md --prerelease --latest=false
