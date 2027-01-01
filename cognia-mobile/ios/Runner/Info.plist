@@ -6,8 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>选择照片作为对话附件发送到已连接的电脑。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>扫描 Cognia 电脑端的二维码以连接设备。</string>
+	<string>扫描电脑端的配对二维码，或拍照作为对话附件。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

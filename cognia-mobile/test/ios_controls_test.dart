@@ -100,12 +100,16 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await press(
-          controls.keys.singleWhere((id) => controls[id]!['items'] != null),
-          2,
-        );
-        expect(find.text('此列表暂无任务'), findsOneWidget);
-        await press(button('下发任务'));
+        expect(find.text('进行中'), findsNothing);
+        expect(find.text('全部'), findsOneWidget);
+        expect(find.text('Mac'), findsOneWidget);
+        await press(button('更多'));
+        expect(find.text('已归档任务'), findsOneWidget);
+        expect(find.text('设置'), findsOneWidget);
+        await tester.tapAt(const Offset(4, 4));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(EditableText));
+        await tester.pumpAndSettle();
         expect(model.creating, isTrue);
         final send = button('发送到电脑');
         expect(controls[send]!['enabled'], isFalse);
@@ -113,8 +117,9 @@ void main() {
         tester.view.viewInsets = const FakeViewPadding(bottom: 310);
         await tester.pumpAndSettle();
         expect(controls[send]!['enabled'], isTrue);
+        expect(button('发送到电脑'), send);
         expect(
-          tester.getBottomLeft(find.byType(IOSControl)).dy,
+          tester.getBottomLeft(find.byType(IOSControl).last).dy,
           lessThanOrEqualTo(450),
         );
         tester.view.resetViewInsets();
@@ -133,7 +138,7 @@ void main() {
         ];
         model.navigate(id: 'demo');
         await tester.pumpAndSettle();
-        expect(controls[button('停止任务')]!['destructive'], isTrue);
+        expect(controls[button('停止任务')]!['symbol'], 'stop.fill');
         messenger.setMockMethodCallHandler(
           const MethodChannel('cognia/alerts'),
           (call) async {
@@ -157,6 +162,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('允许本次'));
         expect(find.text('允许本次'), findsOneWidget);
+        final more = button('更多');
+        model.refreshView();
+        await tester.pumpAndSettle();
+        expect(button('更多'), more);
+        await press(button('返回'));
+        expect(model.selected, isNull);
+        expect(find.text('全部'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

@@ -52,7 +52,10 @@ private final class CompanionControl: NSObject, FlutterPlatformView {
       guard call.method == "update", let values = call.arguments as? [String: Any]
       else { return result(FlutterMethodNotImplemented) }
       self?.values = values
-      self?.configure()
+      UIView.performWithoutAnimation {
+        self?.configure()
+        self?.control.layoutIfNeeded()
+      }
       result(nil)
     }
     NotificationCenter.default.addObserver(self, selector: #selector(transparencyChanged(_:)),

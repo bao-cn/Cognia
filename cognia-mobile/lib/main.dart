@@ -1,5 +1,6 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageRoute;
 
 import 'controller.dart';
 import 'ios_controls.dart';
@@ -40,210 +41,137 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
-  final model = Companion();
-  bool scanning = false;
+  final slots = List.generate(8, (slot) => Companion(slot: slot));
+  late Companion model = slots.first;
+  bool pairing = false;
+  bool all = true;
+  List<Companion> get connected =>
+      slots.where((m) => m.link != null && m.link!.code == null).toList();
+  void select(Companion next, {bool showAll = false}) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      model = next;
+      all = showAll;
+      pairing = false;
+    });
+  }
+
+  Future<void> add() async {
+    if (pairing) return;
+    final next = slots
+        .where((m) => m.link == null && !m.busy && !m.loading)
+        .firstOrNull;
+    if (next == null) {
+      model.error = '连接已满，请先断开一个设备。';
+      model.refreshView();
+      return;
+    }
+    pairing = true;
+    next.error = null;
+    Widget page(BuildContext context) => _PairPage(model: next);
+    final accepted = await Navigator.of(context).push<bool>(
+      usesIOS && !MediaQuery.disableAnimationsOf(context)
+          ? CupertinoPageRoute<bool>(builder: page)
+          : PageRouteBuilder<bool>(
+              pageBuilder: (context, _, _) => page(context),
+              transitionsBuilder: (_, animation, _, child) =>
+                  FadeTransition(opacity: animation, child: child),
+            ),
+    );
+    if (!mounted) return;
+    if (accepted == true && next.link != null) {
+      select(next, showAll: connected.length == 1);
+    } else {
+      await next.cancelPairing();
+      if (mounted) setState(() => pairing = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    model.restore();
+    for (final m in slots) {
+      m.restore();
+      m.preferences();
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    model.pause(state != AppLifecycleState.resumed);
+    for (final m in slots) {
+      m.pause(state != AppLifecycleState.resumed);
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    model.dispose();
+    for (final m in slots) {
+      m.dispose();
+    }
     super.dispose();
   }
 
-  void back() {
-    if (scanning) setState(() => scanning = false);
-    model.navigate();
-  }
+  void back() => model.navigate();
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
+    listenable: Listenable.merge(slots),
     builder: (context, _) {
-      final device = model.link;
-      final nested = scanning || model.creating || model.selected != null;
-      Future<void> disconnect() async {
-        if (await confirm(
-              context,
-              '断开电脑连接？',
-              '已下发的任务会继续在电脑上运行。',
-              '断开连接',
-              destructive: true,
-            ) &&
-            mounted &&
-            model.link == device) {
-          await model.disconnect();
-        }
+      if (!pairing &&
+          model.link == null &&
+          !model.busy &&
+          connected.isNotEmpty) {
+        model = connected.first;
       }
-
-      return PopScope(
-        canPop: !nested,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped) back();
-        },
-        child: Scaffold(
-          resizeToAvoidBottomInset: true,
-          backgroundColor: usesIOS ? groupedBackground(context) : null,
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (usesIOS && (nested || device != null)) ...[
-                        Row(
-                          children: [
-                            if (nested)
-                              IOSControl(
-                                label: '返回',
-                                symbol: 'chevron.backward',
-                                iconOnly: true,
-                                onPressed: back,
-                              )
-                            else
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(11),
-                                child: Image.asset(
-                                  'assets/cognia.png',
-                                  width: 36,
-                                  height: 36,
-                                ),
-                              ),
-                            Expanded(
-                              child: Text(
-                                scanning
-                                    ? '扫描二维码'
-                                    : model.creating
-                                    ? '下发任务'
-                                    : model.selected != null
-                                    ? '任务详情'
-                                    : 'Cognia',
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            if (device != null && !nested)
-                              IOSControl(
-                                label: '断开连接',
-                                symbol: 'power',
-                                iconOnly: true,
-                                destructive: true,
-                                onPressed: disconnect,
-                              )
-                            else
-                              const SizedBox(width: 46),
-                          ],
-                        ),
-                        const Gap(12),
-                      ] else if (!usesIOS) ...[
-                        Row(
-                          children: [
-                            if (nested)
-                              GhostButton(
-                                onPressed: back,
-                                child: const Icon(
-                                  LucideIcons.arrowLeft,
-                                  semanticLabel: '返回',
-                                ),
-                              )
-                            else
-                              Image.asset(
-                                'assets/cognia.png',
-                                width: 36,
-                                height: 36,
-                              ),
-                            const Gap(10),
-                            const Expanded(
-                              child: Text(
-                                'Cognia',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 20,
-                                ),
-                              ),
-                            ),
-                            if (device != null && !nested)
-                              GhostButton(
-                                onPressed: disconnect,
-                                child: const Text('断开连接'),
-                              ),
-                          ],
-                        ),
-                        const Gap(16),
-                      ],
-                      if (device != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            children: [
-                              Icon(
-                                device.address.lan
-                                    ? LucideIcons.wifi
-                                    : LucideIcons.globe,
-                                size: 18,
-                              ),
-                              const Gap(10),
-                              Expanded(
-                                child: Text(
-                                  device.address.lan
-                                      ? '局域网模式 · 断开 Wi-Fi 或切换网络将无法使用。'
-                                      : '公网模式 · ${device.address.api.host}',
-                                ).small().medium(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (model.error case final String message)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            message,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.destructive,
-                            ),
-                          ),
-                        ),
-                      Expanded(
-                        child: model.loading
-                            ? const Center(child: CircularProgressIndicator())
-                            : scanning
-                            ? ScanPage(
-                                onPair: (qr) {
-                                  setState(() => scanning = false);
-                                  model.pair(qr);
-                                },
-                              )
-                            : device == null
-                            ? Welcome(
-                                onScan: model.busy
-                                    ? null
-                                    : () => setState(() => scanning = true),
-                              )
-                            : device.code != null
-                            ? Pending(link: device)
-                            : Tasks(model: model),
-                      ),
-                    ],
+      final device = model.link;
+      final nested = model.creating || model.selected != null;
+      if (!model.loading && device != null && device.code == null) {
+        return PopScope(
+          canPop: !nested,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) back();
+          },
+          child: Scaffold(
+            resizeToAvoidBottomInset: true,
+            backgroundColor:
+                MediaQuery.platformBrightnessOf(context) == Brightness.dark
+                ? const Color(0xff000000)
+                : const Color(0xffffffff),
+            child: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: Tasks(
+                    key: ObjectKey(model),
+                    model: model,
+                    devices: connected,
+                    all: all,
+                    onAdd: add,
+                    onSelect: (next, showAll) => select(next, showAll: showAll),
                   ),
                 ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Scaffold(
+        backgroundColor: usesIOS ? groupedBackground(context) : null,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: model.loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : Welcome(
+                        error: model.error,
+                        onScan: model.busy ? null : add,
+                      ),
               ),
             ),
           ),
@@ -253,81 +181,170 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
-class Welcome extends StatelessWidget {
-  const Welcome({super.key, required this.onScan});
-  final VoidCallback? onScan;
+class _PairPage extends StatelessWidget {
+  const _PairPage({required this.model});
+  final Companion model;
+
   @override
-  Widget build(BuildContext context) {
-    final content = <Widget>[
-      if (usesIOS) ...[
-        const Gap(32),
-        Center(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(23),
-            child: Image.asset(
-              'assets/cognia.png',
-              height: 96,
-              width: 96,
-              semanticLabel: 'Cognia',
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      final device = model.link;
+      final approved = device != null && device.code == null;
+      if (approved) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.pop(context, true);
+          }
+        });
+      }
+      void back() {
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, false);
+        }
+      }
+
+      return Scaffold(
+        backgroundColor: usesIOS ? groupedBackground(context) : null,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    if (usesIOS)
+                      IOSControl(
+                        label: '返回',
+                        symbol: 'chevron.backward',
+                        iconOnly: true,
+                        onPressed: back,
+                      )
+                    else
+                      GhostButton(
+                        onPressed: back,
+                        child: const Icon(
+                          LucideIcons.arrowLeft,
+                          semanticLabel: '返回',
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        device == null ? '扫描二维码' : '确认连接',
+                        textAlign: TextAlign.center,
+                      ).semiBold(),
+                    ),
+                    const SizedBox(width: 46),
+                  ],
+                ),
+                const Gap(16),
+                if (model.error != null) NetworkNotice(model.error!),
+                if (device?.address.lan == true)
+                  const Text('局域网模式 · 断开 Wi-Fi 将无法使用').small().muted(),
+                Expanded(
+                  child: approved
+                      ? const Center(child: Text('已连接'))
+                      : device != null
+                      ? Pending(link: device)
+                      : model.busy
+                      ? const Center(child: Text('正在验证连接…'))
+                      : ScanPage(
+                          onPair: (qr) {
+                            if (ModalRoute.of(context)?.isCurrent == true) {
+                              model.pair(qr);
+                            }
+                          },
+                        ),
+                ),
+              ],
             ),
           ),
         ),
-        const Gap(12),
-      ],
-      const Gap(16),
-      Text(
-        '连接你的电脑',
-        textAlign: usesIOS ? TextAlign.center : TextAlign.start,
-        style: const TextStyle(
-          fontSize: 30,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.8,
+      );
+    },
+  );
+}
+
+class Welcome extends StatelessWidget {
+  const Welcome({super.key, required this.onScan, this.error});
+  final String? error;
+  final VoidCallback? onScan;
+  @override
+  Widget build(BuildContext context) {
+    final accent = dark(context)
+        ? const Color(0xff5ae3d4)
+        : const Color(0xff00766e);
+    final content = <Widget>[
+      Gap(error == null ? 24 : 6),
+      Center(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(23),
+          child: Image.asset(
+            'assets/cognia.png',
+            width: error == null ? 88 : 62,
+            height: error == null ? 88 : 62,
+            semanticLabel: 'Cognia',
+          ),
         ),
       ),
+      const Gap(24),
+      const Text(
+        '连接你的电脑',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 27, fontWeight: FontWeight.w700),
+      ),
       const Gap(10),
-      Text(
-        '在手机上下发任务、查看进度和确认操作。任务由电脑端的 Cognia 执行。',
-        textAlign: usesIOS ? TextAlign.center : TextAlign.start,
-      ).muted(),
-      const Gap(32),
-      ContentPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final step in const [
-              (LucideIcons.wifi, '确认连接方式', '公网后端可跨网络使用。本地后端需要手机和电脑连接同一局域网。'),
-              (LucideIcons.monitor, '打开桌面端「手机控制」', '选择电脑网络和工作空间，生成配对二维码。'),
-              (LucideIcons.shieldCheck, '核对验证码', '扫码后比对两台设备的数字，在电脑上确认。'),
-            ])
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
+      const Text('在手机上接着聊，让电脑继续工作。', textAlign: TextAlign.center).muted(),
+      if (error != null) ...[
+        const Gap(16),
+        NetworkNotice(error!, retry: onScan),
+      ],
+      const Gap(24),
+      for (final step in [
+        (LucideIcons.monitor, '打开手机控制', '点击桌面端头像，在菜单中选择「手机控制」。'),
+        (LucideIcons.scanLine, '扫描配对二维码', '在电脑上生成二维码，然后用手机扫码。'),
+        (LucideIcons.shieldCheck, '核对 6 位验证码', '确认两端数字一致，再在电脑上允许连接。'),
+      ])
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 8, 6, 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: .11),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(step.$1, size: 22, color: accent),
+              ),
+              const Gap(16),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      step.$1,
-                      size: 21,
-                      color: usesIOS ? const Color(0xff007aff) : null,
-                    ),
-                    const Gap(14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(step.$2).semiBold(),
-                          const Gap(6),
-                          Text(step.$3).small().muted(),
-                        ],
-                      ),
-                    ),
+                    Text(step.$2).semiBold(),
+                    const Gap(5),
+                    Text(step.$3).small().muted(),
                   ],
                 ),
               ),
-          ],
+            ],
+          ),
         ),
-      ),
+      const Gap(8),
+      const Text(
+        '本地连接需要同一局域网，断开 Wi-Fi 后将无法使用。公网连接可使用移动数据。',
+        textAlign: TextAlign.center,
+      ).small().muted(),
     ];
-    final label = onScan == null ? '连接中…' : '扫码连接电脑';
+    final label = onScan == null
+        ? '连接中…'
+        : error == null
+        ? '扫码连接电脑'
+        : '重新扫码';
     if (usesIOS) {
       return IOSActionList(
         primary: IOSControl(
@@ -343,13 +360,22 @@ class Welcome extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: ListView(children: content)),
-        const Gap(12),
+        const Gap(16),
         SizedBox(
-          height: 52,
+          height: 56,
+          width: double.infinity,
           child: PrimaryButton(
             onPressed: onScan,
-            leading: const Icon(LucideIcons.scanLine),
-            child: Text(label),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(LucideIcons.scanLine, size: 21),
+                const Gap(10),
+                Text(label).semiBold(),
+              ],
+            ),
           ),
         ),
       ],

@@ -1,8 +1,30 @@
+import 'dart:ui' show ImageFilter;
+import 'dart:io' show File;
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPage;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_highlight/flutter_highlight.dart';
+import 'package:flutter_highlight/themes/github.dart';
+import 'package:flutter_highlight/themes/vs2015.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'controller.dart';
 import 'ios_controls.dart';
 import 'link.dart';
+
+part 'task_thread.dart';
+part 'task_composer.dart';
+part 'task_menus.dart';
+part 'task_content.dart';
 
 Future<bool> confirm(
   BuildContext context,
@@ -38,533 +60,627 @@ Future<bool> confirm(
 
 bool active(Json task) => ['running', 'approval'].contains(task['status']);
 
-class Tasks extends StatelessWidget {
-  const Tasks({super.key, required this.model});
-  final Companion model;
+bool dark(BuildContext context) =>
+    MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+
+class NetworkNotice extends StatelessWidget {
+  const NetworkNotice(this.message, {super.key, this.retry});
+  final String message;
+  final VoidCallback? retry;
   @override
   Widget build(BuildContext context) {
-    if (model.creating) return Compose(model: model);
-    if (model.selected != null) {
-      final task = model.tasks
-          .where((t) => t['id'] == model.selected)
-          .firstOrNull;
-      return task == null
-          ? const Center(child: Text('正在同步任务…'))
-          : Detail(model: model, task: task);
-    }
-    return Board(model: model);
-  }
-}
-
-class Board extends StatefulWidget {
-  const Board({super.key, required this.model});
-  final Companion model;
-  @override
-  State<Board> createState() => _BoardState();
-}
-
-class _BoardState extends State<Board> {
-  int filter = 0;
-  @override
-  Widget build(BuildContext context) {
-    final model = widget.model;
-    final running = model.tasks.where(active).length;
-    final rows = model.tasks
-        .where((t) => filter == 0 || active(t) == (filter == 1))
-        .toList();
-    final labels = ['全部', '进行中 $running', '已结束'];
-    final device = ContentPanel(
-      child: Row(
-        children: [
-          const Icon(LucideIcons.monitor, size: 26),
-          const Gap(14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  model.link!.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ).semiBold(),
-                const Gap(5),
-                Text(
-                  model.workspace,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ).small().muted(),
-              ],
-            ),
-          ),
-          Status(state: model.online ? 'online' : 'offline'),
-        ],
-      ),
-    );
-    final empty = Center(
-      child: SingleChildScrollView(
-        child: Column(
+    final ink = dark(context)
+        ? const Color(0xffffb5ac)
+        : const Color(0xff9f251b);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: ink.withValues(alpha: .11),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
           children: [
-            const Icon(LucideIcons.listChecks, size: 36),
-            const Gap(14),
-            Text(filter == 0 ? '还没有任务' : '此列表暂无任务').semiBold(),
-            const Gap(6),
-            const Text(
-              '这里显示本次连接期间的工作空间任务。',
-              textAlign: TextAlign.center,
-            ).small().muted(),
-          ],
-        ),
-      ),
-    );
-    Widget tile(int index) {
-      final item = rows[index];
-      final time = DateTime.fromMillisecondsSinceEpoch(item['started'])
-          .toLocal();
-      final clock =
-          '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-      return Semantics(
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => model.navigate(id: item['id']),
-          child: ContentPanel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    runSpacing: 4,
-                    children: [
-                      Status(state: item['status']),
-                      Text('${item['owned'] ? '手机' : '电脑'} · $clock')
-                          .small()
-                          .muted(),
-                    ],
-                  ),
-                ),
-                const Gap(12),
-                Text(
-                  item['title'],
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ).semiBold(),
-                const Gap(10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('已执行 ${item['steps']} 步').small().muted(),
-                    ),
-                    const Icon(LucideIcons.chevronRight, size: 16),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    void create() => model.navigate(compose: true);
-    if (usesIOS) {
-      return IOSActionList(
-        primary: IOSControl(
-          label: '下发任务',
-          symbol: 'plus',
-          prominent: true,
-          onPressed: model.online ? create : null,
-        ),
-        secondary: IOSControl(
-          label: '刷新',
-          symbol: 'arrow.clockwise',
-          iconOnly: true,
-          onPressed: model.poll,
-        ),
-        children: [
-          const Text(
-            '任务',
-            style: TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.6,
-            ),
-          ),
-          const Gap(16),
-          device,
-          const Gap(14),
-          IOSControl.filter(
-            items: labels,
-            selected: filter,
-            onSelected: (i) => setState(() => filter = i),
-          ),
-          const Gap(14),
-          if (rows.isEmpty)
-            Padding(padding: const EdgeInsets.only(top: 56), child: empty)
-          else
-            for (int i = 0; i < rows.length; i++) ...[tile(i), const Gap(12)],
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        device,
-        const Gap(22),
-        Row(
-          children: [
-            const Expanded(
+            Icon(LucideIcons.circleAlert, color: ink, size: 19),
+            const Gap(10),
+            Expanded(
               child: Text(
-                '任务',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+                message,
+                style: TextStyle(color: ink, fontSize: 14, height: 1.45),
               ),
             ),
-            GhostButton(
-              onPressed: model.poll,
-              child: const Icon(
-                LucideIcons.refreshCw,
-                semanticLabel: '刷新',
-                size: 18,
-              ),
-            ),
+            if (retry != null) _icon('重试', LucideIcons.refreshCw, retry),
           ],
         ),
-        const Gap(12),
-        Row(
-          children: [
-            for (final item in labels.indexed)
-              Expanded(
-                child: filter == item.$1
-                    ? SecondaryButton(onPressed: () {}, child: Text(item.$2))
-                    : GhostButton(
-                        onPressed: () => setState(() => filter = item.$1),
-                        child: Text(item.$2),
-                      ),
-              ),
-          ],
-        ),
-        const Gap(12),
-
-        Expanded(
-          child: rows.isEmpty
-              ? empty
-              : ListView.separated(
-                  itemCount: rows.length,
-                  separatorBuilder: (_, _) => const Gap(12),
-                  itemBuilder: (_, i) => tile(i),
-                ),
-        ),
-        const Gap(12),
-        SizedBox(
-          height: 50,
-          child: PrimaryButton(
-            onPressed: model.online ? create : null,
-            leading: const Icon(LucideIcons.plus),
-            child: const Text('下发任务'),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class Status extends StatelessWidget {
-  const Status({super.key, required this.state});
-  final String state;
-  @override
-  Widget build(BuildContext context) {
-    final (text, color) = switch (state) {
-      'online' => ('已连接', const Color(0xff0a9770)),
-      'running' => ('执行中', const Color(0xff3478ee)),
-      'approval' => ('待批准', const Color(0xffcf8100)),
-      'done' => ('已完成', const Color(0xff0a9770)),
-      'failed' => ('失败', const Color(0xffdb4646)),
-      'stopped' => ('已停止', const Color(0xff808088)),
-      _ => ('重连中', const Color(0xffcf8100)),
-    };
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const Gap(7),
-        Text(text).small().medium(),
-      ],
-    );
-  }
-}
+Widget _button({
+  required Widget child,
+  required VoidCallback? onPressed,
+  Alignment alignment = Alignment.center,
+  Color? color,
+  BorderRadius? borderRadius,
+  Size minimumSize = const Size(44, 44),
+  EdgeInsets padding = EdgeInsets.zero,
+}) => DecoratedBox(
+  decoration: BoxDecoration(color: color, borderRadius: borderRadius),
+  child: GhostButton(
+    onPressed: onPressed,
+    density: ButtonDensity.compact,
+    alignment: alignment,
+    child: Container(
+      padding: padding,
+      constraints: BoxConstraints(
+        minWidth: minimumSize.width,
+        minHeight: minimumSize.height,
+      ),
+      child: Align(
+        alignment: alignment,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: child,
+      ),
+    ),
+  ),
+);
 
-class Compose extends StatefulWidget {
-  const Compose({super.key, required this.model});
+Widget _icon(
+  String label,
+  IconData icon,
+  VoidCallback? action, {
+  Color? color,
+}) => _button(
+  padding: EdgeInsets.zero,
+  minimumSize: const Size(44, 44),
+  onPressed: action,
+  child: Icon(icon, size: 21, semanticLabel: label, color: color),
+);
+
+class Tasks extends StatelessWidget {
+  const Tasks({
+    super.key,
+    required this.model,
+    this.onAdd,
+    this.onSelect,
+    this.devices = const [],
+    this.all = true,
+  });
   final Companion model;
-  @override
-  State<Compose> createState() => _ComposeState();
-}
-
-class _ComposeState extends State<Compose> {
-  String text = '';
+  final VoidCallback? onAdd;
+  final void Function(Companion, bool)? onSelect;
+  final List<Companion> devices;
+  final bool all;
   @override
   Widget build(BuildContext context) {
-    final model = widget.model;
-    final content = <Widget>[
-      if (!usesIOS)
-        const Text(
-          '下发任务',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 26),
-        ),
-      if (!usesIOS) const Gap(14),
-      Row(
-        children: [
-          const Icon(LucideIcons.folder, size: 18),
-          const Gap(8),
-          Expanded(child: Text(model.workspace).muted()),
-        ],
-      ),
-      const Gap(22),
-      TextField(
-        scrollPadding: inputInsets(context),
-        minLines: 6,
-        maxLines: 12,
-        maxLength: 4000,
-        enabled: !model.busy,
-        placeholder: const Text('描述要电脑完成的工作，例如整理项目文档并列出待办事项。'),
-        onChanged: (value) => setState(() => text = value.trim()),
-      ),
-      const Gap(12),
-      const Text('使用电脑当前的模型和工具权限。需要批准的操作会出现在任务详情中。').small().muted(),
-      const Gap(24),
-    ];
-    final label = model.busy ? '发送中…' : '发送到电脑';
-    final send = model.online && !model.busy && text.isNotEmpty
-        ? () => model.send('start', text: text)
-        : null;
-    if (usesIOS) {
-      return IOSActionList(
-        primary: IOSControl(
-          label: label,
-          symbol: 'paperplane.fill',
-          prominent: true,
-          onPressed: send,
-        ),
-        children: content,
-      );
+    Widget page(bool detail) => ColoredBox(
+      color: dark(context) ? const Color(0xff000000) : const Color(0xffffffff),
+      child: _TaskPage(owner: this, detail: detail),
+    );
+    if (!usesIOS || MediaQuery.disableAnimationsOf(context)) {
+      return page(model.selected != null);
     }
-    return ListView(
-      children: [
-        ...content,
-        SizedBox(
-          height: 50,
-          child: PrimaryButton(
-            onPressed: send,
-            leading: const Icon(LucideIcons.send),
-            child: Text(label),
-          ),
+    return Navigator(
+      pages: [
+        CupertinoPage<void>(
+          key: const ValueKey('projects'),
+          child: page(false),
         ),
+        if (model.selected != null)
+          CupertinoPage<void>(key: const ValueKey('thread'), child: page(true)),
       ],
+      onDidRemovePage: (page) {
+        if (page.key == const ValueKey('thread') && model.selected != null) {
+          model.navigate();
+        }
+      },
     );
   }
 }
 
-class Detail extends StatefulWidget {
-  const Detail({super.key, required this.model, required this.task});
-  final Companion model;
-  final Json task;
+class _TaskPage extends StatefulWidget {
+  const _TaskPage({required this.owner, required this.detail});
+  final Tasks owner;
+  final bool detail;
   @override
-  State<Detail> createState() => _DetailState();
+  State<_TaskPage> createState() => _TasksState();
 }
 
-class _DetailState extends State<Detail> {
-  final instruction = TextEditingController();
+class _TasksState extends State<_TaskPage> {
+  Companion get model => widget.owner.model;
+  List<Companion> get devices =>
+      widget.owner.devices.isEmpty ? [model] : widget.owner.devices;
+  final focus = FocusNode();
+  final collapsed = <String>{};
+  String search = '';
+  bool searching = false, archived = false;
+  final query = TextEditingController();
+  List<Companion> get visible => widget.owner.all ? devices : [model];
+  void selectDevice(Companion item) {
+    if (item != model) widget.owner.onSelect?.call(item, false);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.detail) unawaited(_loadLibrary());
+  }
+
+  Future<void> _loadLibrary() async {
+    await Future.wait(visible.map((m) => m.loadLibrary()));
+  }
+
   @override
   void dispose() {
-    instruction.dispose();
+    query.dispose();
+    focus.dispose();
     super.dispose();
   }
 
+  bool wasCreating = false;
+  void compose(String? id) {
+    model.navigate(compose: true);
+    if (id != null) model.chooseWorkspace(id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.detail) focus.requestFocus();
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final task = widget.task;
-    final model = widget.model;
-    final enabled = model.online && !model.busy;
-    final approval = task['approval'] as Json?;
-    final result = task['result'] as String;
-    final events = (task['events'] as List).cast<Json>();
-    final canControl = task['owned'] == true && active(task);
-    final canGuide = canControl && task['phase'] != '正在生成结果';
-    Future<void> guide() async {
-      if (await model.send('guide', text: instruction.text.trim()) && mounted) {
-        setState(instruction.clear);
+  void didUpdateWidget(_TaskPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final started = model.creating && !wasCreating;
+    wasCreating = model.creating;
+    if (!widget.detail && started && !focus.hasFocus && !model.busy) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            model.creating &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          focus.requestFocus();
+        }
+      });
+    }
+  }
+
+  void change(VoidCallback fn) => setState(fn);
+  Future<void> menu() => _menu(this);
+  Widget header(Json? task) {
+    final detail = widget.detail;
+    void back() {
+      focus.unfocus();
+      if (usesIOS && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else {
+        model.navigate();
       }
     }
 
-    Future<void> stop() async {
-      if (await confirm(
-            context,
-            '停止这项任务？',
-            '已经执行的操作不会自动撤销。',
-            '停止任务',
-            destructive: true,
-          ) &&
-          mounted &&
-          model.selected == task['id']) {
-        await model.send('stop');
-      }
-    }
-
-    final sendGuide = enabled && instruction.text.trim().isNotEmpty
-        ? guide
-        : null;
-    final content = <Widget>[
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        runSpacing: 4,
+    Widget button(
+      String label,
+      String symbol,
+      IconData icon,
+      VoidCallback action,
+    ) => usesIOS
+        ? IOSControl(
+            label: label,
+            symbol: symbol,
+            onPressed: action,
+            iconOnly: true,
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: dark(context)
+                  ? const Color(0xff222225)
+                  : const Color(0xfff2f3f6),
+            ),
+            child: _icon(label, icon, action),
+          );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(
         children: [
-          Status(state: task['status']),
-          Text('已执行 ${task['steps']} 步').small().muted(),
+          if (detail)
+            button('返回', 'chevron.backward', LucideIcons.chevronLeft, back)
+          else
+            const SizedBox(width: 44),
+          const Gap(10),
+          Expanded(
+            child: detail
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task?['title'] ?? '正在同步…',
+                        style: const TextStyle(fontSize: 16),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ).semiBold(),
+                      Text(
+                        [model.link!.name, ?task?['workspace']].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ).xSmall().muted(),
+                    ],
+                  )
+                : _button(
+                    padding: EdgeInsets.zero,
+                    onPressed: menu,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Cognia',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.foreground,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Gap(6),
+                        const Icon(LucideIcons.chevronDown, size: 15),
+                      ],
+                    ),
+                  ),
+          ),
+          if (detail) ...[
+            _icon(
+              '新建任务',
+              LucideIcons.squarePen,
+              () => compose(task?['workspaceId']),
+            ),
+            button('更多', 'ellipsis', LucideIcons.ellipsis, menu),
+          ] else
+            button('更多', 'ellipsis', LucideIcons.ellipsis, menu),
         ],
       ),
-      const Gap(14),
-      Text(task['title']).large().semiBold(),
-      const Gap(18),
-      if (task['status'] == 'running') Text(task['phase']).muted(),
-      if (approval != null)
-        ContentPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  Widget row(
+    String title,
+    VoidCallback? action, {
+    bool project = false,
+    String? status,
+  }) {
+    return _button(
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      onPressed: action,
+      child: Row(
+        children: [
+          if (project) ...[
+            const Icon(LucideIcons.folderOpen, size: 20),
+            const Gap(10),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 16,
+                height: 1.45,
+                fontWeight: project ? FontWeight.w600 : FontWeight.normal,
+                color: Theme.of(context).colorScheme.foreground,
+              ),
+            ),
+          ),
+          if (status != null) ...[const Gap(6), Text(status).xSmall().muted()],
+        ],
+      ),
+    );
+  }
+
+  Widget projects() {
+    final rows = <Widget>[];
+    final timeline = <(Companion, Json, Json)>[];
+    Widget item(Companion device, Json space, Json c) {
+      final job = c['status'] != null;
+      return row(
+        c['title'],
+        device.busy
+            ? null
+            : () {
+                focus.unfocus();
+                selectDevice(device);
+                if (archived) {
+                  device.manage('archive', c, false);
+                  return;
+                }
+                if (job) {
+                  device.navigate(id: c['id']);
+                  unawaited(device.poll());
+                } else {
+                  device.browse(space, c);
+                }
+              },
+        status: archived
+            ? '恢复'
+            : switch (c['status']) {
+                'running' => '进行中',
+                'approval' => '待批准',
+                'failed' => '失败',
+                'stopped' => '已停止',
+                _ => c['pinned'] == true ? '已置顶' : null,
+              },
+      );
+    }
+
+    for (final device in visible) {
+      if (!device.online && device.workspaces.isEmpty) continue;
+      if (visible.length > 1 && !model.byTime) {
+        rows.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(device.link!.name).small().muted(),
+          ),
+        );
+      }
+      final spaces = device.workspaces.isEmpty
+          ? <Json>[
+              {'id': 'default', 'name': device.workspace},
+            ]
+          : device.workspaces;
+      for (final space in spaces) {
+        final String id = space['id'];
+        final key = '${device.slot}-$id';
+        final seen = <String>{};
+        final list =
+            <Json>[
+                  if (!archived)
+                    ...device.tasks.where(
+                      (t) => (active(t) || t['owned'] == true),
+                    ),
+                  ...device.library.where((c) => c['archived'] == archived),
+                  if (!archived) ...device.conversations,
+                  if (!archived) ...?device.pages[id],
+                  if (!archived) ...device.tasks,
+                ]
+                .where(
+                  (t) =>
+                      (t['archived'] == true) == archived &&
+                      (t['workspaceId'] ?? 'default') == id &&
+                      seen.add(t['conversationId'] ?? t['id']) &&
+                      (search.isEmpty ||
+                          '${space['name']} ${t['title']}'
+                              .toLowerCase()
+                              .contains(search)),
+                )
+                .toList();
+        if ((archived || searching) && list.isEmpty) continue;
+        if (!archived && !model.byTime) {
+          final pinned = list.where((c) => c['pinned'] == true).toList();
+          list.removeWhere((c) => c['pinned'] == true);
+          list.insertAll(0, pinned);
+        }
+        timeline.addAll(list.map((c) => (device, space, c)));
+        if (model.byTime) continue;
+        rows.add(
+          Row(
             children: [
-              Text('允许执行 ${approval['name']}？').semiBold(),
-              const Gap(8),
-              Text(approval['reason']).small(),
-              for (final path in approval['paths']) Text(path).small().muted(),
-              const Gap(8),
-              Text(approval['details']).mono().small(),
-              const Gap(16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlineButton(
-                      onPressed: enabled
-                          ? () => model.send(
-                              'decide',
-                              approval: approval['id'],
-                              allow: false,
-                            )
-                          : null,
-                      child: const Text('拒绝'),
-                    ),
-                  ),
-                  const Gap(10),
-                  Expanded(
-                    child: PrimaryButton(
-                      onPressed: enabled
-                          ? () async {
-                              if (await confirm(
-                                    context,
-                                    '允许本次操作？',
-                                    approval['name'],
-                                    '允许本次',
-                                  ) &&
-                                  mounted) {
-                                await model.send(
-                                  'decide',
-                                  approval: approval['id'],
-                                  allow: true,
-                                );
-                              }
-                            }
-                          : null,
-                      child: const Text('允许本次'),
-                    ),
-                  ),
-                ],
+              Expanded(
+                child: row(
+                  space['name'],
+                  () => setState(() {
+                    if (!collapsed.remove(key)) collapsed.add(key);
+                  }),
+                  project: true,
+                  status: collapsed.contains(key) ? '展开' : null,
+                ),
+              ),
+              if (!archived)
+                _icon('在${space['name']}新建任务', LucideIcons.squarePen, () {
+                  if (device == model) {
+                    compose(id);
+                  } else {
+                    selectDevice(device);
+                    device.navigate(compose: true);
+                    device.chooseWorkspace(id);
+                  }
+                }),
+            ],
+          ),
+        );
+        if (collapsed.contains(key)) continue;
+        for (final c in list) {
+          rows.add(
+            Padding(
+              padding: const EdgeInsets.only(left: 30),
+              child: item(device, space, c),
+            ),
+          );
+        }
+        rows.add(const Gap(10));
+      }
+    }
+    if (model.byTime || model.recentFirst && !archived && !searching) {
+      int time(Json c) =>
+          c['started'] ??
+          DateTime.tryParse(c['updateTime'] ?? '')?.millisecondsSinceEpoch ??
+          0;
+      timeline.sort((a, b) => time(b.$3).compareTo(time(a.$3)));
+      if (timeline.isNotEmpty) {
+        rows.insertAll(0, [
+          if (!model.byTime) const Text('最近').small().semiBold(),
+          for (final (d, s, c) in timeline.take(
+            model.byTime ? timeline.length : 3,
+          ))
+            item(d, s, c),
+          if (!model.byTime) const Gap(18),
+        ]);
+      }
+    }
+    Widget tab(String title, bool selected, VoidCallback action) => _button(
+      onPressed: action,
+      color: selected
+          ? (dark(context) ? const Color(0xff39393d) : const Color(0xffe9eaee))
+          : null,
+      borderRadius: BorderRadius.circular(26),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 15,
+          color: selected
+              ? Theme.of(context).colorScheme.foreground
+              : Theme.of(context).colorScheme.mutedForeground,
+        ),
+      ),
+    );
+    return ListView(
+      key: const PageStorageKey('projects'),
+      padding: const EdgeInsets.fromLTRB(18, 12, 16, 26),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              tab(
+                '全部',
+                widget.owner.all,
+                () => widget.owner.onSelect?.call(model, true),
+              ),
+              for (final d in devices)
+                tab(
+                  '${d.online || d == model ? '' : '离线 · '}${d.link!.name}',
+                  !widget.owner.all && d == model,
+                  () => widget.owner.onSelect?.call(d, false),
+                ),
+            ],
+          ),
+        ),
+        const Gap(18),
+        if (searching)
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  autofocus: true,
+                  controller: query,
+                  placeholder: const Text('搜索项目或任务'),
+                  onChanged: (v) =>
+                      setState(() => search = v.trim().toLowerCase()),
+                ),
+              ),
+              _icon(
+                '关闭搜索',
+                LucideIcons.x,
+                () => setState(() {
+                  searching = false;
+                  query.clear();
+                  search = '';
+                }),
               ),
             ],
           ),
-        )
-      else if (task['status'] == 'approval')
-        const Text('请在电脑端查看并处理审批。'),
-      if (events.isNotEmpty) ...[
-        const Gap(20),
-        const Text('最近步骤').semiBold(),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                archived
+                    ? '已归档任务'
+                    : model.byTime
+                    ? '最近任务'
+                    : '项目',
+              ).small().semiBold(),
+            ),
+            if (archived)
+              GhostButton(
+                onPressed: () => setState(() => archived = false),
+                child: const Text('返回任务'),
+              ),
+          ],
+        ),
         const Gap(10),
-        for (final event in events)
+        ...rows,
+        if (timeline.isEmpty && visible.any((d) => d.online))
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 7),
-            child: Row(
-              children: [
-                Icon(switch (event['status']) {
-                  'done' => LucideIcons.circleCheck,
-                  'running' => LucideIcons.clock,
-                  _ => LucideIcons.circleAlert,
-                }, size: 17),
-                const Gap(10),
-                Expanded(child: Text(event['title']).small()),
-              ],
+            padding: const EdgeInsets.symmetric(vertical: 22),
+            child: Text(
+              searching
+                  ? '没有匹配的任务'
+                  : archived
+                  ? '暂无已归档任务'
+                  : '在下方输入任务，或点项目旁的编辑按钮开始。',
+              textAlign: TextAlign.center,
+            ).small().muted(),
+          ),
+        for (final d in visible)
+          if (d.hasMore(archived))
+            GhostButton(
+              onPressed: () => d.loadLibrary(archived: archived, append: true),
+              child: Text('查看更多 · ${d.link!.name}'),
+            ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = widget.detail ? model.focused : null;
+    final editing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Column(
+      children: [
+        header(task),
+        if (model.offline || model.suspended)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Text(model.suspended ? '已暂停连接' : '电脑不在线').small().muted(),
+          )
+        else if (model.online &&
+            model.link!.address.lan &&
+            model.selected == null &&
+            !editing)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text('局域网模式 · 断开 Wi-Fi 将无法使用', textAlign: TextAlign.center),
+          ).small().muted(),
+        if (model.error case final String message)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  (MediaQuery.sizeOf(context).height -
+                      MediaQuery.viewInsetsOf(context).bottom) *
+                  .16,
+            ),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: NetworkNotice(
+                  message,
+                  retry: model.busy ? null : model.poll,
+                ),
+              ),
             ),
           ),
-      ],
-      if (result.isNotEmpty) ...[
-        const Gap(18),
-        const Text('执行结果').semiBold(),
-        const Gap(8),
-        Text(result),
-      ],
-      if (task['owned'] == false) ...[
-        const Gap(18),
-        const Text('电脑端发起的任务仅显示进度。').small().muted(),
-      ] else if (canGuide) ...[
-        const Gap(22),
-        TextField(
-          controller: instruction,
-          scrollPadding: inputInsets(context),
-          minLines: 2,
-          maxLines: 6,
-          maxLength: 4000,
-          enabled: enabled,
-          placeholder: const Text('补充要求或调整任务方向'),
-          onChanged: (_) => setState(() {}),
+        Expanded(
+          child: !widget.detail
+              ? projects()
+              : task == null
+              ? const Center(child: Text('正在同步任务…'))
+              : _Thread(
+                  key: ValueKey(model.selected),
+                  model: model,
+                  task: task,
+                ),
         ),
-      ],
-    ];
-    if (usesIOS) {
-      return IOSActionList(
-        primary: canGuide
-            ? IOSControl(
-                label: '发送补充要求',
-                symbol: 'paperplane.fill',
-                prominent: true,
-                onPressed: sendGuide,
-              )
-            : null,
-        secondary: canControl
-            ? IOSControl(
-                label: '停止任务',
-                symbol: 'stop.fill',
-                iconOnly: true,
-                destructive: true,
-                onPressed: enabled ? stop : null,
-              )
-            : null,
-        children: content,
-      );
-    }
-    return ListView(
-      children: [
-        ...content,
-        if (canGuide) ...[
-          const Gap(10),
-          OutlineButton(onPressed: sendGuide, child: const Text('发送补充要求')),
-        ],
-        if (canControl) ...[
-          const Gap(12),
-          DestructiveButton(
-            onPressed: enabled ? stop : null,
-            child: const Text('停止任务'),
+        if (!widget.detail ||
+            task != null &&
+                (active(task)
+                    ? task['owned'] == true
+                    : task['conversationId'] != null))
+          _Composer(
+            key: ValueKey(widget.detail),
+            model: model,
+            focus: focus,
+            task: task,
+            onOptions: menu,
           ),
-        ],
       ],
     );
   }

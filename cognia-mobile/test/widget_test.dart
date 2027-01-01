@@ -7,6 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'dart:convert';
 
+class ApprovalModel extends Companion {
+  Json? decision;
+  @override
+  Future<bool> send(
+    String action, {
+    String? text,
+    String? approval,
+    bool? allow,
+  }) async {
+    decision = {'action': action, 'approval': approval, 'allow': allow};
+    return true;
+  }
+}
+
 void main() {
   test('QR carries the backend API, limiting plain HTTP to LAN addresses', () {
     final qr = {
@@ -17,6 +31,12 @@ void main() {
       'key': 'b' * 43,
     };
     expect(Pairing.decode(jsonEncode(qr)).address.lan, isTrue);
+    expect(
+      Pairing.decode(jsonEncode({...qr, 'api': 'http://100.95.176.222/api/v1'}))
+          .address
+          .lan,
+      isTrue,
+    );
     final remote = Pairing.decode(
       jsonEncode({...qr, 'api': 'https://example.org/sub/api/v1'}),
     );
@@ -33,6 +53,8 @@ void main() {
       'http://169.254.169.254',
       'http://public.example',
       'http://172.32.1.5',
+      'http://100.128.0.1',
+      'http://100.63.255.255',
       'https://user:pass@site.io',
       'https://localhost',
       'file:///a',
@@ -42,6 +64,48 @@ void main() {
         throwsFormatException,
       );
     }
+  });
+  testWidgets('default target follows the desktop for new drafts only', (
+    tester,
+  ) async {
+    final model = Companion()
+      ..online = true
+      ..link = DesktopLink(
+        DesktopAddress(Uri.parse('http://10.0.0.8/api/v1'), 'room', 'key'),
+        'test',
+        '电脑',
+      )
+      ..workspaces = [
+        {'id': 'default', 'name': '默认工作空间'},
+        {'id': 'project', 'name': '测试项目'},
+      ]
+      ..workspaceId = 'project'
+      ..navigate(compose: true);
+    await tester.pumpWidget(
+      ShadcnApp(
+        home: Scaffold(
+          child: ListenableBuilder(
+            listenable: model,
+            builder: (_, _) => Tasks(model: model),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('测试项目'), findsNWidgets(2));
+    model.workspaceId = 'default';
+    expect(model.targetWorkspaceId, 'project');
+    await tester.tap(find.text('测试项目').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('默认工作空间').last);
+    await tester.pumpAndSettle();
+    expect(model.targetWorkspaceId, 'default');
+    model.chooseWorkspace('not-available');
+    expect(model.targetWorkspaceId, 'default');
+    model.chooseWorkspace('project');
+    model.workspaces.removeLast();
+    expect(model.targetName, isNull);
+    model.dispose();
   });
   testWidgets('pairing page explains trust and shows a scanner action', (
     tester,
@@ -57,7 +121,7 @@ void main() {
   testWidgets(
     'phone jobs support guidance and approval, desktop jobs are read only',
     (tester) async {
-      final model = Companion()
+      final model = ApprovalModel()
         ..online = true
         ..workspace = 'workspace'
         ..link = DesktopLink(
@@ -100,8 +164,12 @@ void main() {
       await tester.ensureVisible(find.text('允许本次'));
       await tester.tap(find.text('允许本次'));
       await tester.pumpAndSettle();
-      expect(find.text('允许本次操作？'), findsOneWidget);
-      await tester.tap(find.text('取消'));
+      expect(find.text('允许本次操作？'), findsNothing);
+      expect(model.decision, {
+        'action': 'decide',
+        'approval': 'abc',
+        'allow': true,
+      });
       await tester.pumpAndSettle();
       model.tasks.first
         ..remove('approval')
@@ -139,9 +207,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('还没有任务'), findsOneWidget);
-    await tester.tap(find.text('下发任务'));
+    expect(find.text('项目'), findsOneWidget);
+    await tester.tap(find.byType(EditableText));
     await tester.pumpAndSettle();
-    expect(find.text('发送到电脑'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), '整理项目文档');
+    await tester.pumpAndSettle();
+    expect(model.creating, isTrue);
+    expect(find.bySemanticsLabel('发送到电脑'), findsOneWidget);
   });
 }
