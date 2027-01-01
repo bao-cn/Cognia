@@ -15,19 +15,29 @@ test('Office access respects the local policy', () => {
   assert.equal(permission('office_edit', 'ask'), 'write')
 })
 
-test('UNO round trips DOCX, XLSX and PPTX on copies', { timeout: 180000 }, async t => {
+const script = path.resolve(process.env.COGNIA_TEST_OFFICE_SCRIPT || 'electron/office.py')
+const suiteTimeout = 480000
+
+test('UNO handles slow startup, process exit and original bridge errors', () => {
+  const { python } = officeRuntime(script)
+  execFileSync(python, ['-s', '-B', '-X', 'utf8', path.resolve('tests/office-startup.py'), script],
+    { timeout: 30000, stdio: 'inherit' })
+})
+
+test('UNO round trips DOCX, XLSX and PPTX on copies', { timeout: suiteTimeout }, async t => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'cognia-uno-test-')))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const script = path.resolve(process.env.COGNIA_TEST_OFFICE_SCRIPT || 'electron/office.py')
   const { python, binary } = officeRuntime(script)
   execFileSync(python, ['-s', '-B', '-X', 'utf8', path.resolve('tests/office-fixtures.py')],
-    { cwd: root, timeout: 45000, env: { ...process.env, COGNIA_SOFFICE: binary } })
+    { cwd: root, timeout: 90000, env: { ...process.env, COGNIA_SOFFICE: binary, COGNIA_TEST_OFFICE_SCRIPT: script } })
   const signal = new AbortController().signal
   const replace = { oldText: '旧标题', newText: '新标题' }
   await assert.rejects(runNative(root, 'office_edit', { path: 'sample.docx', output: '../other.docx', changes: [replace] }, signal, script), /相对路径/)
-  await Promise.all(Object.entries({
+  // Each call starts a separate office process and builds a fresh profile.
+  // Avoid racing three cold starts on the hosted Windows runners.
+  for (const [type, change] of Object.entries({
     docx: replace, xlsx: { cell: 'A1', value: 17 }, pptx: { slide: 1, shape: 1, ...replace },
-  }).map(async ([type, change]) => {
+  })) {
     const source = 'sample.' + type, output = 'copy.' + type
     const before = await readFile(path.join(root, source))
     const read = file => runNative(root, 'office_read', { path: file }, signal, script)
@@ -49,14 +59,13 @@ test('UNO round trips DOCX, XLSX and PPTX on copies', { timeout: 180000 }, async
     if (type === 'xlsx') assert.match(content, /=A1\*2/)
     assert.deepEqual(await readFile(path.join(root, source)), before)
     console.log(type, 'verified')
-  }))
+  }
 })
 
 test('Agent resolves bundled Python and LibreOffice aliases in the approved directory', async t => {
   const { prepareCommand, executeCommand } = await import('../electron/command.ts')
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'cognia-runtime-')))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const script = path.resolve(process.env.COGNIA_TEST_OFFICE_SCRIPT || 'electron/office.py')
   const { python, binary } = officeRuntime(script)
   const command = await prepareCommand({ program: 'python3', args: ['-c',
     'import uno, sys; print(sys.version_info.major, uno.getComponentContext() is not None)'] }, script)
@@ -72,11 +81,10 @@ test('Agent resolves bundled Python and LibreOffice aliases in the approved dire
   assert.equal((await readFile(path.join(root, 'sample.pdf'))).toString('ascii', 0, 4), '%PDF')
 })
 
-test('create Office documents, resume and append slides, convert, verify outputs', { timeout: 180000 }, async t => {
+test('create Office documents, resume and append slides, convert, verify outputs', { timeout: suiteTimeout }, async t => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'cognia-office-create-')))
   t.after(() => rm(root, { recursive: true, force: true }))
-  const run = (name, args) => runNative(root, name, args, new AbortController().signal,
-    path.resolve(process.env.COGNIA_TEST_OFFICE_SCRIPT || 'electron/office.py')).then(JSON.parse)
+  const run = (name, args) => runNative(root, name, args, new AbortController().signal, script).then(JSON.parse)
   const create = args => run('office_create', args)
   const convert = (path, output) => run('office_convert', { path, output })
   await writeFile(path.join(root, 'icon.png'), await readFile(new URL('../public/logo.png', import.meta.url)))

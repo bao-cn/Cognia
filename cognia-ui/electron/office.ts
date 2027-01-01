@@ -4,6 +4,7 @@ import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { Args } from './agent.ts'
+import paths from './office-paths.json' with { type: 'json' }
 
 const limit = 32 * 1024 * 1024
 
@@ -22,10 +23,11 @@ export function officeRuntime(script: string) {
   const root = path.basename(folder) === 'electron'
     ? path.join(folder, '..', '.office-runtime', process.platform + '-' + process.arch)
     : path.join(folder, 'office-runtime')
-  const program = path.join(root, process.platform === 'darwin' ? 'LibreOffice.app/Contents/MacOS' : 'program')
-  const ext = process.platform === 'win32' ? '.exe' : ''
-  const python = path.join(program, 'python' + ext)
-  const binary = path.join(program, 'soffice' + ext)
+  const platform = process.platform
+  if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32')
+    throw new Error('当前平台不支持内置 Office')
+  const python = path.join(root, paths[platform].python)
+  const binary = path.join(root, paths[platform].binary)
   if (!existsSync(python) || !existsSync(binary))
     throw new Error('缺少内置 Office 运行时，请重新安装客户端。开发环境请先执行 pnpm office:prepare')
   return { python, binary }
@@ -35,14 +37,15 @@ function worker(folder: string, request: Args, signal: AbortSignal, script: stri
   const { python, binary } = officeRuntime(script)
   return new Promise<string>((resolve, reject) => {
     const child = execFile(python, ['-s', '-B', '-X', 'utf8', script], {
-      cwd: folder, signal, timeout: 45000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
+      cwd: folder, signal, timeout: 90000, maxBuffer: 2 * 1024 * 1024, windowsHide: true,
       env: {
         PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, LANG: process.env.LANG,
         HOME: folder, USERPROFILE: folder, TMPDIR: folder, TMP: folder, TEMP: folder,
         COGNIA_SOFFICE: binary,
       },
     }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(stderr.trim().slice(-500) || 'Office 处理超时或无法启动，请检查内置 Office 组件'))
+      if (err) return reject(new Error(`${request.operation} (${request.extension} → ${request.format || '读取'}) ` +
+        (stderr.trim().slice(-500) || 'Office 处理超时或无法启动，请检查内置 Office 组件')))
       resolve(stdout.trim())
     })
     child.stdin?.on('error', () => { /* execFile reports worker startup errors */ })

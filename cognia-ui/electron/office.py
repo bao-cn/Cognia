@@ -14,14 +14,32 @@ from pathlib import Path
 try:
     import uno
     from com.sun.star.beans import PropertyValue
+    from com.sun.star.connection import NoConnectException
     from com.sun.star.document.MacroExecMode import NEVER_EXECUTE
     from com.sun.star.document.UpdateDocMode import NO_UPDATE
+    from com.sun.star.uno import Exception as UnoException
 except ImportError:
     sys.exit("内置 Python 无法加载 LibreOffice UNO")
 
 
 def properties(**kwargs):
     return tuple(PropertyValue(name, 0, value, 0) for name, value in kwargs.items())
+
+
+def connect(process, resolver, address):
+    # A cold Windows profile can take more than ten seconds to initialize.
+    # Leave time for the actual document operation inside the worker timeout.
+    deadline = time.monotonic() + 45
+    while True:
+        code = process.poll()
+        if code is not None:
+            raise RuntimeError(f"LibreOffice 提前退出（退出码 {code}）")
+        try:
+            return resolver.resolve("uno:" + address)
+        except NoConnectException as error:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("等待 LibreOffice UNO 连接超过 45 秒") from error
+            time.sleep(0.2)
 
 
 @contextlib.contextmanager
@@ -37,18 +55,13 @@ def office(folder):
     ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     desktop = None
     try:
-        for _ in range(100):
-            if process.poll() is not None:
-                raise RuntimeError("LibreOffice 启动失败")
-            try:
-                ctx = resolver.resolve("uno:" + address)
-                break
-            except Exception:
-                time.sleep(0.1)
-        else:
-            raise RuntimeError("连接 LibreOffice UNO 超时")
+        ctx = connect(process, resolver, address)
         desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
         yield desktop
+    except UnoException as error:
+        # contextlib assigns __traceback__ on rethrow. PyUNO treats that as a
+        # remote property write, masking the actual document/bridge failure.
+        raise RuntimeError(f"{type(error).__name__} {error.Message}") from error
     finally:
         if desktop:
             with contextlib.suppress(Exception):

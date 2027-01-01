@@ -1,0 +1,14 @@
+{
+  "darwin": {
+    "python": "LibreOffice.app/Contents/Resources/python",
+    "binary": "LibreOffice.app/Contents/MacOS/soffice"
+  },
+  "win32": {
+    "python": "program/python.exe",
+    "binary": "program/soffice.exe"
+  },
+  "linux": {
+    "python": "program/python",
+    "binary": "program/soffice"
+  }
+}

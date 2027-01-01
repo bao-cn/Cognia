@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { createHash } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
+const paths = require('../electron/office-paths.json')
 
 const version = '26.8.3'
 // Pinned from each official artifact's .mirrorlist SHA-256 entry.
@@ -80,10 +81,8 @@ async function prepare(platform, arch) {
       fs.renameSync(download, archive)
     } else await verify(archive, digests[key])
     const office = unpack(platform, archive, stage)
-    const program = platform === 'darwin' ? path.join(office, 'LibreOffice.app/Contents/MacOS') : path.join(office, 'program')
-    for (const file of ['python', 'soffice']) {
-      const exe = path.join(program, file + (platform === 'win32' ? '.exe' : ''))
-      fs.accessSync(exe, fs.constants.X_OK)
+    for (const file of Object.values(paths[platform])) {
+      fs.accessSync(path.join(office, file), fs.constants.X_OK)
     }
     fs.rmSync(target, { recursive: true, force: true })
     fs.renameSync(office, target)
@@ -100,8 +99,7 @@ module.exports = async function afterPack(context) {
     ? path.join(context.appOutDir, context.packager.appInfo.productFilename + '.app/Contents/Resources')
     : path.join(context.appOutDir, 'resources')
   copy(office, path.join(resources, 'office-runtime'))
-  const program = platform === 'darwin' ? 'LibreOffice.app/Contents/MacOS' : 'program'
-  const python = path.join(resources, 'office-runtime', program, platform === 'win32' ? 'python.exe' : 'python')
+  const python = path.join(resources, 'office-runtime', paths[platform].python)
   // Fail the package if its relocated interpreter cannot load UNO.
   if (arch === process.arch) run(python, ['-s', '-B', '-c',
     'import sys, uno, unohelper; assert sys.version_info.major == 3 and uno.getComponentContext() is not None'])

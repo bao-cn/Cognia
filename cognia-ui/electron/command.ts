@@ -164,7 +164,8 @@ function launchCommand(command: Command, cwd: string, signal: AbortSignal, profi
   const { elevated } = command
   return new Promise<string>((resolve, reject) => {
     const child = execFile(launch.executable, launch.argv, {
-      cwd: launch.cwd, signal, timeout: elevated ? 120000 : 30000, killSignal: 'SIGKILL', maxBuffer: 128 * 1024,
+      cwd: launch.cwd, signal, timeout: elevated ? 120000 : command.office ? 90000 : 30000,
+      killSignal: 'SIGKILL', maxBuffer: 128 * 1024,
       shell: false, windowsHide: true,
       env: {
         PATH: elevated ? (process.platform === 'win32' ? windowsSystem() : systemPath) : process.env.PATH,

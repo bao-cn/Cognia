@@ -1,8 +1,10 @@
 """Generate disposable fixtures through the same UNO connection used by the worker."""
 from pathlib import Path
+import os
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "electron"))
+script = os.environ.get("COGNIA_TEST_OFFICE_SCRIPT")
+sys.path.insert(0, str(Path(script).parent if script else Path(__file__).resolve().parent.parent / "electron"))
 from office import office, properties
 
 folder = Path.cwd()
