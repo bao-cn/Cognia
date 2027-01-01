@@ -3,7 +3,7 @@
 
   <h1>Cognia</h1>
 
-  <p><strong>A self-hosted RAG knowledge base for teams that need their data to stay home.</strong></p>
+  <p><strong>A self-hosted Agentic RAG knowledge base for teams that need their data to stay home.</strong></p>
 
   <p>
     <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Beta" src="https://img.shields.io/badge/status-beta-6ea8fe"></a>
