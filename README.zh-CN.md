@@ -3,7 +3,7 @@
 
   <h1>Cognia</h1>
 
-  <p><strong>面向需要把数据留在自己服务器上的团队，提供自托管 RAG 知识库。</strong></p>
+  <p><strong>面向需要把数据留在自己服务器上的团队，提供自托管 Agentic RAG 知识库。</strong></p>
 
   <p>
     <a href="https://github.com/bao-cn/Cognia/releases"><img alt="Beta" src="https://img.shields.io/badge/status-beta-6ea8fe"></a>
